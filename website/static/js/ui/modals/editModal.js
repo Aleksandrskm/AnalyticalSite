@@ -30,10 +30,8 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
     const settlement = state.settlementsData.items.find(it => String(it.id) === String(settlementId)) || {};
     const ranking = state.allRatings[String(settlementId)] || {};
 
-    // Предикат "SCORE-поля": rating или rating_*
     const isScoreKey = (k) => k === 'rating' || /^rating_/i.test(k);
 
-    // Определяем, какие таблицы разрешено редактировать
     let allowedTables = [];
     let allowExtraRatingFields = false;
 
@@ -43,26 +41,38 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
         allowedTables = ['settlements', 'ranking'];
         allowExtraRatingFields = false;
     } else {
-        // auto — показываем всё (но ограничиваем набор SCORE-полей)
         allowedTables = ['settlements', 'ranking'];
         allowExtraRatingFields = true;
     }
 
-    // Пытаемся получить порядок колонок из видимой таблицы
-    const getColumnOrderFromTable = (tableSelector) => {
+    // Получаем реальный порядок колонок из Tabulator (если он есть) или из DOM
+    const getVisibleColumns = () => {
         const order = [];
-        const table = document.querySelector(tableSelector);
+
+        // Пытаемся достать из Tabulator
+        const tabulatorInstance = window.__settlementsTabulator;
+        if (tabulatorInstance) {
+            const columns = tabulatorInstance.getColumns();
+            columns.forEach(col => {
+                const field = col.getField();
+                if (field) order.push(field);
+            });
+            return order;
+        }
+
+        // Фоллбэк для старой таблицы
+        const table = document.querySelector('#settlements-table');
         if (!table) return order;
         table.querySelectorAll('thead th').forEach(th => {
-            const key = th.dataset.key;
+            const key = th.dataset.field || th.dataset.key;
             if (key) order.push(key);
         });
         return order;
     };
 
-    let tableHeaderOrder = getColumnOrderFromTable('#settlements-table');
+    let tableHeaderOrder = getVisibleColumns();
 
-    // ⚠️ FALLBACK: если таблица скрыта (display: none) или пуста — используем разрешённый набор
+    // Если таблица пуста (или не инициализирована) — используем дефолтный набор
     if (tableHeaderOrder.length === 0) {
         tableHeaderOrder = [
             'id', 'name', 'area', 'district_name', 'lon', 'lat', 'population',
@@ -73,7 +83,6 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
         ];
     }
 
-    // Создаём обратные маппинги: objectKey → dbColumn
     const settlementsKeyToDb = {};
     Object.keys(SETTLEMENTS_DB_TO_OBJECT_KEY).forEach(db => {
         settlementsKeyToDb[SETTLEMENTS_DB_TO_OBJECT_KEY[db]] = db;
@@ -84,7 +93,6 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
         rankingKeyToDb[RANKING_DB_TO_OBJECT_KEY[db]] = db;
     });
 
-    // Создаём маппинги: objectKey → label
     const settlementsLabelByKey = {};
     Object.keys(SETTLEMENTS_COLUMN_LABELS).forEach(db => {
         const key = SETTLEMENTS_DB_TO_OBJECT_KEY[db] || db;
@@ -97,11 +105,9 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
         rankingLabelByKey[key] = RANKING_COLUMN_LABELS[db];
     });
 
-    // Собираем упорядоченный список полей
     const orderedFields = [];
     const seen = new Set();
 
-    // Вспомогательная функция: добавляет ", %" к метке, если это поле SCORE
     const formatLabel = (k, baseLabel) => {
         let lbl = baseLabel;
         if (isScoreKey(k) && !lbl.endsWith(', %')) {
@@ -110,12 +116,11 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
         return lbl;
     };
 
+    // Итерируемся строго по тем колонкам, которые сейчас в таблице
     tableHeaderOrder.forEach(key => {
         if (seen.has(key)) return;
         seen.add(key);
 
-        // 🔒 Спецслучай: rating — всегда RAT_SUM_NP, метка «Обеспеченность, %»
-        // Срабатывает РАНЬШЕ ветки rankingKeyToDb, чтобы не подменяться на rating_*
         if (key === 'rating') {
             if (!allowedTables.includes('ranking')) return;
             orderedFields.push({
@@ -128,11 +133,10 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
             return;
         }
 
-        // Проверяем, есть ли ключ в ranking
         if (rankingKeyToDb[key]) {
             if (!allowedTables.includes('ranking')) return;
             const dbColumn = rankingKeyToDb[key];
-            if (dbColumn === 'ID') return; // ID не редактируем
+            if (dbColumn === 'ID') return;
             orderedFields.push({
                 table: 'ranking',
                 dbColumn,
@@ -143,7 +147,6 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
             return;
         }
 
-        // Проверяем, есть ли ключ в settlements
         if (settlementsKeyToDb[key]) {
             if (!allowedTables.includes('settlements')) return;
             const dbColumn = settlementsKeyToDb[key];
@@ -158,7 +161,6 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
         }
     });
 
-    // Если разрешены дополнительные поля рейтинга — добавляем все rating_* (кроме rating)
     if (allowExtraRatingFields) {
         buildRatingGroups().forEach(group => {
             group.fields.forEach(f => {
@@ -178,7 +180,6 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
         });
     }
 
-    // 🔒 Для таблицы обеспеченности (rating/auto) жёстко ограничиваем набор полей
     if (tableMode === 'rating' || tableMode === 'auto') {
         const allowedKeys = new Set([
             'id', 'name', 'area', 'district_name', 'lon', 'lat', 'population',
@@ -194,20 +195,18 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
         }
     }
 
-    // Удаляем старую модалку, если есть
     const existing = document.getElementById('row-data-modal');
     if (existing) existing.remove();
 
-    // Создаём модалку
     const modal = document.createElement('div');
     modal.id = 'row-data-modal';
     modal.className = 'res-modal-overlay';
 
     const content = document.createElement('div');
     content.className = 'res-modal-content';
-    content.style.maxWidth = '800px';
+    content.style.maxWidth = '900px'; // Чуть шире
+    content.style.width = '95%';
 
-    // Заголовок
     const nameForTitle = settlement.name || settlement.NAME || settlementId;
     const titleText = (type === 'rating')
         ? `Обеспеченность НП: ${nameForTitle}`
@@ -216,7 +215,6 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
     title.textContent = titleText;
     title.className = 'res-modal-title';
 
-    // Таблица с полями
     const tableWrapper = document.createElement('div');
     tableWrapper.className = 'res-table-wrapper';
     tableWrapper.style.maxHeight = '65vh';
@@ -228,11 +226,11 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
     table.style.width = '100%';
     table.style.borderCollapse = 'separate';
     table.style.borderSpacing = '0';
+    table.style.tableLayout = 'fixed'; // Жесткая сетка
 
     const tbody = document.createElement('tbody');
     table.appendChild(tbody);
 
-    // Ссылки на поля для сохранения
     const fieldRefs = [];
 
     orderedFields.forEach(field => {
@@ -240,28 +238,42 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
 
         const th = document.createElement('th');
         th.textContent = field.label;
-        th.style.cssText = `
-            text-align: left;
-            padding: 6px 12px;
-            border: 1px solid #000;
-            background: #f2f2f2;
-            width: 45%;
-            font-weight: 600;
-            color: black;
-            font-size: 14px;
-        `;
+        th.title = field.label; // Тултип для полного названия
+
+        // Настройка ширины
+        if (field.objectKey === 'id') {
+            th.style.width = '1%'; // ID прижимается
+            th.style.whiteSpace = 'nowrap';
+        } else if (field.objectKey === 'name') {
+            th.style.width = '35%'; // Название занимает много места
+            th.style.whiteSpace = 'normal';
+            th.style.wordBreak = 'break-word';
+        } else {
+            th.style.width = '25%'; // Остальные
+        }
+
+        th.style.cssText += `
+			text-align: left;
+			padding: 6px 12px;
+			border: 1px solid #000;
+			background: #f2f2f2;
+			font-weight: 600;
+			color: black;
+			font-size: 14px;
+			vertical-align: middle;
+		`;
 
         const td = document.createElement('td');
         td.style.cssText = `
-            padding: 6px 12px;
-            border: 1px solid #000;
-            font-size: 14px;
-            color: #2a2a2a;
-            background: #fff;
-        `;
+			padding: 6px 12px;
+			border: 1px solid #000;
+			font-size: 14px;
+			color: #2a2a2a;
+			background: #fff;
+			vertical-align: middle;
+		`;
 
         if (field.dbColumn === 'ID') {
-            // ID не редактируем
             td.textContent = field.value !== '' ? field.value : '-';
         } else {
             const input = document.createElement('input');
@@ -271,12 +283,13 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
             input.dataset.tableName = field.table;
             input.className = 'edit-modal-input';
             input.style.cssText = `
-                width: 100%;
-                padding: 4px 8px;
-                border: 1px solid #ccc;
-                border-radius: 4px;
-                font-size: 14px;
-            `;
+				width: 100%;
+				padding: 4px 8px;
+				border: 1px solid #ccc;
+				border-radius: 4px;
+				font-size: 14px;
+				box-sizing: border-box;
+			`;
             td.appendChild(input);
             fieldRefs.push({
                 table: field.table,
@@ -291,14 +304,11 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
         tbody.appendChild(tr);
     });
 
-    // Футер: чекбокс + кнопки
     const footer = document.createElement('div');
     footer.style.cssText = `margin-top: 15px; display: flex; flex-direction: column; gap: 10px;`;
 
-    // Чекбокс "Добавить в сравнение"
     footer.appendChild(createCompareCheckboxRow(settlementId));
 
-    // Кнопки
     const buttonsBar = document.createElement('div');
     buttonsBar.style.cssText = `display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap;`;
 
@@ -341,23 +351,15 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
     modal.appendChild(content);
     document.body.appendChild(modal);
 
-    // Закрытие по клику на оверлей
     modal.addEventListener('click', (e) => {
         if (e.target === modal) modal.remove();
     });
 }
 
-/**
- * Сохраняет изменения из модалки.
- * @param {Array} fieldRefs - массив ссылок на поля
- * @param {string|number} settlementId - ID НП
- * @param {HTMLElement} modal - элемент модалки
- */
 async function handleEditRow(fieldRefs, settlementId, modal) {
     const changedSettlements = {};
     const changedRanking = {};
 
-    // Собираем изменённые поля
     fieldRefs.forEach(ref => {
         const currentValue = String(ref.input.value).trim();
         const originalValue = String(ref.originalValue).trim();
@@ -377,14 +379,13 @@ async function handleEditRow(fieldRefs, settlementId, modal) {
     const rankingChangedCount = Object.keys(changedRanking).length;
 
     if (settlementsChangedCount === 0 && rankingChangedCount === 0) {
-        return; // Ничего не изменилось
+        return;
     }
 
     const loader = initLoader();
     loader.show('Сохранение изменений...');
 
     try {
-        // Сохраняем изменения в таблице НП
         if (settlementsChangedCount > 0) {
             const bodySettlements = {
                 updates: changedSettlements,
@@ -394,12 +395,10 @@ async function handleEditRow(fieldRefs, settlementId, modal) {
                     value: String(settlementId)
                 }
             };
-            console.log('PATCH A_NAS_P body:', bodySettlements);
             await editRow(bodySettlements, TABLE_SETTLEMENTS, EDIT_DB_NAME);
             applyLocalUpdates(settlementId, 'settlements', changedSettlements);
         }
 
-        // Сохраняем изменения в таблице рейтинга
         if (rankingChangedCount > 0) {
             const bodyRanking = {
                 updates: changedRanking,
@@ -409,7 +408,6 @@ async function handleEditRow(fieldRefs, settlementId, modal) {
                     value: String(settlementId)
                 }
             };
-            console.log('PATCH A_NAS_P_RANKING body:', bodyRanking);
             await editRow(bodyRanking, TABLE_RANKING, EDIT_DB_NAME);
             applyLocalUpdates(settlementId, 'ranking', changedRanking);
         }

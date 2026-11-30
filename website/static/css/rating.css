@@ -8825,3 +8825,16 @@ confirm-modal__btn--yes {
 .compare-card__stat--provided.is-best .compare-card__stat-label {
     color: #1d4ed8 !important;
 }
+.tabulator-row.tabulator-selected {
+    background-color: #e0f0ff !important;
+}
+/* Темно-серый фон выбранной строки в Tabulator */
+.tabulator-row.tabulator-selected {
+    background-color: #bfbfbf !important; /* Цвет как на скриншоте */
+    color: #000 !important;               /* Чтобы текст оставался читаемым */
+}
+
+/* Чтобы при наведении на уже выбранную строку цвет не сбрасывался */
+.tabulator-row.tabulator-selected:hover {
+    background-color: #bfbfbf !important;
+}
