@@ -129,6 +129,13 @@ body {
     border: 4px solid #008000; border-radius: 50%; background: #fff;
     transform: translate(-50%, -50%);
 }
+
+.pd-gauge-marker-top {
+    position: absolute; top: 50%; width: 30px; height: 30px;
+    border: 4px solid #008000; border-radius: 50%; background: #fff;
+    transform: translate(-50%, -50%);
+}
+
 .pd-overall-legend {
     display: flex; justify-content: center; gap: 30px;
     margin-top: 20px; font-size: 16px;
@@ -181,13 +188,10 @@ body {
     z-index: 2;
 }
 
-/* 7 колонок: минимум — min-content (не лезет за карточку),
-   максимум — 1fr (заполняет свободное место на широком экране).
-   width: 100% растягивает сетку; если min-content суммарно больше —
-   сетка переполняет контейнер, срабатывает overflow у обёртки. */
+/* Колонки растягиваются на всю ширину экрана, но не меньше 250px */
 .pd-unified-grid {
     display: grid;
-    grid-template-columns: repeat(7, minmax(min-content, 1fr));
+    grid-template-columns: repeat(7, minmax(250px, 1fr));
     width: 100%;
 }
 
@@ -196,7 +200,7 @@ body {
     border-right: 2px solid var(--pd-border-color);
     display: flex;
     flex-direction: column;
-    min-width: 0;
+    min-width: 0; /* Позволяет колонке корректно сжиматься внутри сетки */
 }
 .pd-category-column:last-child { border-right: none; }
 
@@ -222,10 +226,20 @@ body {
     color: inherit;
 }
 
+/* Шкала в шапке колонки — короче (было 90%) */
 .pd-column-header .pd-gauge-track { width: 90%; height: 12px; }
+
+/* Легенда шапки — вертикально: «Дефицит» под «Обеспеченностью» */
 .pd-column-header .pd-type-legend {
-    display: flex; justify-content: space-between; width: 90%;
-    font-size: 15px; margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: left;
+    justify-content: flex-start;
+    width: 90%;
+    font-size: 15px;
+    margin-top: 8px;
+    gap: 2px;
+    line-height: 1.2;
 }
 
 /* Список карточек */
@@ -253,6 +267,8 @@ body {
     align-items: stretch;
     position: relative;
     flex-grow: 1;
+    min-width: 0;      /* позволяет контейнеру сжиматься */
+    overflow: hidden;  /* скрывает выходящие за рамки элементы */
 }
 
 /* ==================== Вертикальный график ==================== */
@@ -320,23 +336,24 @@ body {
 /* ==================== Таблица внутри карточки ==================== */
 /* В один столбик: наименование сверху, значение снизу.
    Шрифты — исходные (12px, monospace, значение bold).
-   Ширина уменьшена на 40% (60% от исходной).
-   Наименование и значение выровнены по левому краю. */
+   Ширина 42%, прижата к правому краю. */
 .pd-card-table {
-    width: 60%;
+    width: 65%;
     min-width: 0;
-    flex: 0 1 60%;
+    flex: 0 1 65%;
     border-collapse: collapse;
     font-size: 14px;
-    margin: 0;
-    table-layout: auto;
+    margin: 0 0 0 auto; /* ИЗМЕНЕНО: прижимает таблицу к правому краю */
+    table-layout: fixed; /* фиксирует таблицу, не дает расширяться от текста */
 }
 
 .pd-card-table td {
     padding: 2px 2px;
     line-height: 1.2;
     vertical-align: middle;
-    white-space: nowrap;
+    white-space: nowrap; /* Оставляем в одну строку */
+    overflow: hidden;    /* обрезаем текст, если он не влезает */
+    text-overflow: ellipsis; /* добавляет многоточие (...) */
 }
 
 /* Наименование — верхняя строка пары, старый стиль */
