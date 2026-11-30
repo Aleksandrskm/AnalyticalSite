@@ -297,10 +297,10 @@ function buildCardData(rawRating, cardDef) {
         title: cardDef.title,
         percent,
         qty:       toDisplayValue(pick('count_res')),
-        area:      toDisplayValue(pick('communication_coverage')),
+        area:      toDisplayValue(pick('communication_coverage_percent')),
         capacity:  toDisplayValue(pick('count_abonents')),
-        traffic:   toDisplayValue(pick('traffic')),
-        operators: toDisplayValue(pick('count_operators'))
+        traffic:   toDisplayValue(pick('traffic_percent')),
+        operators: toDisplayValue(pick('operators_percent'))
     };
 
     // Диагностика: если ни одного значения не нашлось — пишем в консоль реальные ключи ответа
@@ -465,10 +465,10 @@ function createChart(percent) {
 function createTable(data) {
     const rows = [
         ['Количество',       data.qty],
-        ['Пл.покр., км2',     data.area],
-        ['Аб. емкость, аб.', data.capacity],
-        ['Пр.спос., Мбит/с',  data.traffic],
-        ['Кол. операторов',   data.operators]
+        ['Терр. дост., %',     data.area],
+        ['Аб. емкость', data.capacity],
+        ['Проп. сп., %',  data.traffic],
+        ['Конкурентность, %',   data.operators]
     ];
 
     const table = document.createElement('table');
@@ -520,7 +520,7 @@ function createCard(data) {
 
 function updateOverallGauge(percent) {
     const p = clampPercent(percent);
-    const marker = document.querySelector('.pd-overall .pd-gauge-marker');
+    const marker = document.querySelector('.pd-overall .pd-gauge-marker-top');
     if (marker) marker.style.left = `${p}%`;
 
     const posB = document.querySelector('.pd-overall-legend .pd-positive b');
