@@ -5,7 +5,39 @@ import { Loader } from './Loader.js';
 // ==================== Конфигурация API ====================
 
 const API_BASE_URL = 'http://185.192.247.60:8910';
-const TARGET_SETTLEMENT_ID = 13917429;
+
+// ==================== Параметры URL ====================
+
+/**
+ * Читает id населённого пункта из query-строки страницы.
+ * Пример: http://185.192.247.60:8955/planning_development?regions=29&id_np=11428329
+ * Возвращает число либо null, если параметр отсутствует/некорректен.
+ */
+function getSettlementIdFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get('id_np');
+    if (raw == null || raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Читает id региона из query-строки (regions=...).
+ * Сейчас используется только для логирования — API рейтинга
+ * запрашивается по id населённого пункта.
+ */
+function getRegionIdFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get('regions');
+    if (raw == null || raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : raw;
+}
+
+const TARGET_SETTLEMENT_ID = getSettlementIdFromUrl();
+const TARGET_REGION_ID = getRegionIdFromUrl();
+
+console.log('[pd] id_np из URL:', TARGET_SETTLEMENT_ID, '| regions:', TARGET_REGION_ID);
 
 // ==================== Справочники ====================
 
@@ -138,7 +170,8 @@ function findSettlementNode(raw) {
     if (typeof raw !== 'object') return null;
 
     const idValue = raw.id ?? raw.settlement_id;
-    const idMatches = idValue != null && String(idValue) === String(TARGET_SETTLEMENT_ID);
+    const idMatches = TARGET_SETTLEMENT_ID != null &&
+        idValue != null && String(idValue) === String(TARGET_SETTLEMENT_ID);
     const hasName = raw.name || raw.settlement_name || raw.title;
     const looksLikeSettlement = hasName && (
         raw.population != null || raw.region_name != null ||
@@ -466,7 +499,7 @@ function createTable(data) {
     const rows = [
         ['Количество',       data.qty],
         ['Терр. дост., %',     data.area],
-        ['Аб. емкость', data.capacity],
+        ['Аб. емкость, %', data.capacity],
         ['Проп. сп., %',  data.traffic],
         ['Конкурентность, %',   data.operators]
     ];
@@ -614,6 +647,28 @@ async function initPage() {
     loader.show('Загрузка данных...');
 
     try {
+        // Если id_np в URL не задан — дальше ничего не грузим, показываем подсказку
+        if (TARGET_SETTLEMENT_ID == null) {
+            const exampleUrl =
+                window.location.origin + window.location.pathname +
+                '?regions=29&id_np=11428329';
+            showErrorBanner(
+                'В URL отсутствует параметр id_np (идентификатор населённого пункта).\n\n' +
+                'Пример корректного запроса:\n' +
+                exampleUrl
+            );
+            setText('pd-header-name', 'Населённый пункт не задан');
+            setText('pd-header-region', '—');
+            setText('pd-header-district', '—');
+            setText('pd-info-population', '—');
+            setText('pd-info-area', '—');
+            setText('pd-info-lat', '—');
+            setText('pd-info-lon', '—');
+            setText('pd-info-fias', '—');
+            renderUnifiedGrid(null);
+            return;
+        }
+
         const [settlementRes, ratingRes] = await Promise.allSettled([
             fetchSettlementById(TARGET_SETTLEMENT_ID),
             fetchCommunicationRating(TARGET_SETTLEMENT_ID)
@@ -646,9 +701,8 @@ async function initPage() {
         }
     } finally {
         loader.close();
+        initExpandButtons();
     }
-
-    initExpandButtons();
 }
 
 document.addEventListener('DOMContentLoaded', initPage);
