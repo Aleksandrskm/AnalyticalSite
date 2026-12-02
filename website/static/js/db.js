@@ -532,9 +532,9 @@ async function getRatingSett(settlementID = 1) {
     throw error;
   }
 }
-async function postRatingSett(settlementID = 1) {
+async function postRatingSett(settlementID = 1, configurationID = 1) {
   try {
-    const response = await fetch(`http://${URL}/communication_rating/settlements/${settlementID}`, {
+    const response = await fetch(`http://${URL}/communication_rating/settlements/${settlementID}?configuration_id=${configurationID}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -550,6 +550,26 @@ async function postRatingSett(settlementID = 1) {
     throw error;
   }
 }
+
+async function postRatingRegion(regionID = 29,configurationID = 1) {
+  try {
+    const response = await fetch(`http://${URL}/communication_rating/settlements/region/${regionID}?configuration_id=${configurationID}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+    const result = await response.json();
+    if (response.ok) {
+      return result;
+    }
+    throw new Error(`HTTP error! status: ${response.status}`);
+  } catch (error) {
+    console.error('Error fetching table names:', error);
+    throw error;
+  }
+}
+
 async function getSettlementsPage(page = 1,pageSize= 10,body) {
   try {
     const response = await fetch(`http://${URL}/territories/settlements?page=${page}&page_size=${pageSize}`, {
@@ -834,7 +854,7 @@ export {
   editRow, deleteRow, insertRow, postJSON, getRowsTable, changeQuery,
   selectQuery, recalculateKas, recalculateKA, getDistanceBeam,
   updateOrInsert, getActiveSessions, getAllUsers, postUsersActivity,
-  getSatelliteGroups, getSatellitesByGroup, getSatelliteBeams,
+  getSatelliteGroups, getSatellitesByGroup, getSatelliteBeams,postRatingRegion,
   getDbNames, getTableNames, getRegions, getRes, getResKinds,
   getSettlements, getResStream, getSettlementsStream, parseStreamResponse,getSettlementsPage,getResPage,getRatingSett,postRatingSett,getRatingsPage,postRecalculateAvailability,getAvailability
 };

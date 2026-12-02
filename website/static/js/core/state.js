@@ -24,6 +24,8 @@ const initial = () => ({
 
     currentRegions: [], currentKinds: [], currentPopRange: null,
 
+    configurationId: 1,
+
     isCancelled: false,
     isCalculateMode: false,
     allRatings: {},

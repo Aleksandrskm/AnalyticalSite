@@ -449,7 +449,7 @@ export function renderSettlementsTableOnly(data, total, page, pageSize, keepFilt
                     return (typeof v === 'number') ? v.toFixed(4) : (v ?? '-');
                 };
             }
-            if (h.key === 'population') {
+            if (h.key === 'population' || h.key === 'region_code' || h.key === 'area') {
                 colOpts.width = 80;
                 colOpts.widthGrow = 0;
             }
