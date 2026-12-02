@@ -4,9 +4,17 @@ import { renderPopup } from './common.js';
 import { showSettlementButtons, hideSettlementButtons } from '../buttons/resButtons.js';
 import { hideCalculateAllButton, hideCalculateSelectedButton } from '../buttons/calculateButtons.js';
 import { destroyAnalyticsDashboard } from './analyticsView.js';
-import { setSelectedSettlement, showSelectedSettlementBlock } from './selectedSettlement.js';
+import { setSelectedSettlement,
+    showSelectedSettlementBlock,
+    clearSelectedSettlement,
+    persistSelectedIdNp } from './selectedSettlement.js';
 import { openSettlementInfoModal } from './modals/settlementInfoModal.js';
-
+/* ================= ЦВЕТА ВЫДЕЛЕНИЯ ================= */
+const SELECT_COLOR           = '#1e6fff'; // синий (обеспеченность)
+const SELECT_COLOR_DEF       = '#1e6fff'; // синий (дефицит)
+const SELECT_COLOR_HOVER     = '#1e6fff'; // синий при наведении
+const SELECT_COLOR_DEF_HOVER = '#1e6fff';
+const SELECT_COLOR_MARKER    = '#1e6fff';
 /* ================= КОНТЕЙНЕР ================= */
 export function destroyChart() {
     if (state.ratingChart) { state.ratingChart.destroy(); state.ratingChart = null; }
@@ -133,12 +141,12 @@ function selectSearchResult(item, index) {
     if (ci === -1) ci = index;
     const isSel = i => (item.id != null && dd[i].id != null) ? String(dd[i].id) === String(item.id) : (dd[i].name && item.name && dd[i].name === item.name);
     const ds0 = state.ratingChart.data.datasets[0];
-    ds0.backgroundColor = dd.map((d, i) => isSel(i) ? '#ff0000' : '#36AE4C');
+    ds0.backgroundColor = dd.map((d, i) => isSel(i) ? SELECT_COLOR : '#36AE4C');
     ds0.borderColor = ds0.backgroundColor;
     ds0.borderWidth = dd.map((d, i) => isSel(i) ? 3 : 0);
     if (state.ratingChart.data.datasets[1]) {
         const ds1 = state.ratingChart.data.datasets[1];
-        ds1.backgroundColor = dd.map((d, i) => isSel(i) ? '#cc0000' : '#ED933B');
+        ds1.backgroundColor = dd.map((d, i) => isSel(i) ? SELECT_COLOR_DEF : '#ED933B');
         ds1.borderColor = ds1.backgroundColor;
         ds1.borderWidth = dd.map((d, i) => isSel(i) ? 3 : 0);
     }
@@ -186,7 +194,68 @@ function showItemTooltip(item, chartIndex) {
         const pos = ordered.findIndex(d => (d.id != null && item.id != null && d.id === item.id) || (d.name && item.name && d.name === item.name));
         if (pos !== -1) place = pos + 1;
     }
-    const t = document.createElement('div'); t.className = 'chart-tooltip__title'; t.textContent = name; tt.appendChild(t);
+
+    /* --- Заголовок + кнопка в один ряд --- */
+    /* --- Заголовок + кнопка в один ряд --- */
+    const headerRow = document.createElement('div');
+    headerRow.className = 'chart-tooltip__header';
+
+    const t = document.createElement('div');
+    t.className = 'chart-tooltip__title';
+    t.textContent = name;
+
+    const clrBtn = document.createElement('button');
+    clrBtn.type = 'button';
+    clrBtn.id = 'ss-btn-tooltip-clear';
+    clrBtn.className = 'ss-btn ss-btn--clear';
+    clrBtn.title = 'Снять выделение';
+    clrBtn.innerHTML = `
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true" style="pointer-events:none;">
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+        </svg>`;
+
+    // Предотвращаем перехват событий графиком
+    ['pointerdown', 'mousedown', 'mouseup', 'touchstart', 'touchend'].forEach(evt => {
+        clrBtn.addEventListener(evt, e => {
+            e.preventDefault();
+            e.stopPropagation();
+        }, { passive: false });
+    });
+
+    clrBtn.addEventListener('pointerup', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        // 1. Полный сброс выбранного НП:
+        // Это обнулит state, вызовет clearChartSelection() (перекрасит график),
+        // сбросит текст в поле на "—" и заблокирует стрелочку.
+        clearSelectedSettlement();
+
+        // 2. Принудительно удаляем сохраненный ID из localStorage
+        persistSelectedIdNp(null);
+
+        // 3. Очистка поиска на графике
+        state.chartSearchQuery = '';
+        state.searchResults = [];
+        const si = document.getElementById('chart-search-input');
+        if (si) si.value = '';
+
+        const src = document.getElementById('chart-search-results');
+        if (src) {
+            src.style.display = 'none';
+            src.innerHTML = '';
+        }
+
+        // 4. Удаляем сам тултип
+        tt.remove();
+
+        // 5. Кнопку ⓘ (информация) НЕ блокируем, как вы и просили.
+    });
+
+    headerRow.append(t, clrBtn);
+    tt.appendChild(headerRow);
+
     const b = document.createElement('div'); b.className = 'chart-tooltip__body';
     const addRow = (color, text) => {
         const row = document.createElement('div');
@@ -198,9 +267,50 @@ function showItemTooltip(item, chartIndex) {
     addRow(null, `Место в обеспеченности: ${place} из ${total}`);
     addRow(null, `Население: ${pop.toLocaleString()} чел.`);
     addRow(null, reg); addRow(null, dist); addRow(null, `ID: ${item.id}`);
-    tt.appendChild(b); document.body.appendChild(tt);
+    tt.appendChild(b);
+
+    document.body.appendChild(tt);
     tt.style.left = '-9999px'; tt.style.top = '-9999px';
     tt.style.maxWidth = Math.min(400, window.innerWidth - 40) + 'px';
+
+    /* --- Логика кнопки: закрыть тултип + снять выделение, без повторного открытия --- */
+    clrBtn.addEventListener('mousedown', e => e.stopPropagation());
+    clrBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        // 1. Сброс состояния выделения
+        state.selectedSettlementId = null;
+        state.selectedSettlementHighlighted = false;
+        state.selectedSearchItem = null;
+        state.selectedSearchIndex = -1;
+
+        // 2. Очистка поиска (как у кнопки очистки поиска)
+        state.chartSearchQuery = '';
+        state.searchResults = [];
+        const si = document.getElementById('chart-search-input'); if (si) si.value = '';
+        const src = document.getElementById('chart-search-results');
+        if (src) { src.style.display = 'none'; src.innerHTML = ''; }
+
+        // 3. Перекрасить датасеты в базовые цвета
+        if (state.ratingChart) {
+            const ds0 = state.ratingChart.data.datasets[0];
+            ds0.backgroundColor = '#36AE4C';
+            ds0.borderColor = '#36AE4C';
+            ds0.borderWidth = 0;
+            if (state.ratingChart.data.datasets[1]) {
+                const ds1 = state.ratingChart.data.datasets[1];
+                ds1.backgroundColor = '#ED933B';
+                ds1.borderColor = '#ED933B';
+                ds1.borderWidth = 0;
+            }
+            state.ratingChart.update('none');
+        }
+
+        // 4. Удалить тултип
+        tt.remove();
+    });
+
     let attempts = 0;
     const tryPos = () => {
         if (!state.ratingChart || !state.ratingChart.chartArea) {
@@ -287,6 +397,7 @@ if (window.ResizeObserver) {
 export function clearChartSelection() {
     if (!state.ratingChart) return;
     state.selectedSearchItem = null; state.selectedSearchIndex = -1;
+    state.selectedSettlementHighlighted = false;
     const dd = getChartDisplayData(); if (!dd?.length) return;
     state.ratingChart.data.datasets[0].backgroundColor = '#36AE4C';
     state.ratingChart.data.datasets[0].borderColor = '#36AE4C';
@@ -321,12 +432,12 @@ export function highlightSelectedOnChart() {
     state.selectedSettlementHighlighted = true;
     const isSel = d => String(d.id) === String(state.selectedSettlementId);
     const ds0 = state.ratingChart.data.datasets[0];
-    ds0.backgroundColor = dd.map(d => isSel(d) ? '#ff0000' : '#36AE4C');
+    ds0.backgroundColor = dd.map(d => isSel(d) ? SELECT_COLOR : '#36AE4C');
     ds0.borderColor = ds0.backgroundColor;
     ds0.borderWidth = dd.map(d => isSel(d) ? 3 : 0);
     if (state.ratingChart.data.datasets[1]) {
         const ds1 = state.ratingChart.data.datasets[1];
-        ds1.backgroundColor = dd.map(d => isSel(d) ? '#cc0000' : '#ED933B');
+        ds1.backgroundColor = dd.map(d => isSel(d) ? SELECT_COLOR_DEF : '#ED933B');
         ds1.borderColor = ds1.backgroundColor;
         ds1.borderWidth = dd.map(d => isSel(d) ? 3 : 0);
     }
@@ -352,12 +463,12 @@ export function restoreSelectionById(attempt = 0) {
     else { state.selectedSearchItem = null; state.selectedSearchIndex = -1; state.selectedSettlementHighlighted = false; }
     const isSel = i => state.selectedSettlementHighlighted && dd[i] && String(dd[i].id) === String(state.selectedSettlementId);
     const ds0 = state.ratingChart.data.datasets[0];
-    ds0.backgroundColor = dd.map((d, i) => isSel(i) ? '#ff0000' : '#36AE4C');
+    ds0.backgroundColor = dd.map((d, i) => isSel(i) ? SELECT_COLOR : '#36AE4C');
     ds0.borderColor = ds0.backgroundColor;
     ds0.borderWidth = dd.map((d, i) => isSel(i) ? 3 : 0);
     if (state.ratingChart.data.datasets[1]) {
         const ds1 = state.ratingChart.data.datasets[1];
-        ds1.backgroundColor = dd.map((d, i) => isSel(i) ? '#cc0000' : '#ED933B');
+        ds1.backgroundColor = dd.map((d, i) => isSel(i) ? SELECT_COLOR_DEF : '#ED933B');
         ds1.borderColor = ds1.backgroundColor;
         ds1.borderWidth = dd.map((d, i) => isSel(i) ? 3 : 0);
     }
@@ -388,12 +499,12 @@ function restoreSelectionAfterUpdate() {
         return d.name && state.selectedSearchItem.name && d.name === state.selectedSearchItem.name;
     };
     const ds0 = state.ratingChart.data.datasets[0];
-    ds0.backgroundColor = dd.map((d, i) => isSel(i) ? '#ff0000' : '#36AE4C');
+    ds0.backgroundColor = dd.map((d, i) => isSel(i) ? SELECT_COLOR : '#36AE4C');
     ds0.borderColor = ds0.backgroundColor;
     ds0.borderWidth = dd.map((d, i) => isSel(i) ? 3 : 0);
     if (state.ratingChart.data.datasets[1]) {
         const ds1 = state.ratingChart.data.datasets[1];
-        ds1.backgroundColor = dd.map((d, i) => isSel(i) ? '#cc0000' : '#ED933B');
+        ds1.backgroundColor = dd.map((d, i) => isSel(i) ? SELECT_COLOR_DEF : '#ED933B');
         ds1.borderColor = ds1.backgroundColor;
         ds1.borderWidth = dd.map((d, i) => isSel(i) ? 3 : 0);
     }
@@ -925,10 +1036,10 @@ export function createRatingChart(data, type) {
             datasets: [
                 { label: 'Обеспеченность,%', data: pv, backgroundColor: pc1, borderColor: pc1, borderWidth: 0, borderRadius: 0,
                     barPercentage: 0.97, categoryPercentage: 0.97, stack: 'total', minBarLength: 0,
-                    hoverBackgroundColor: '#ff1a1a', hoverBorderColor: '#ff1a1a', hoverBorderWidth: 0 },
+                    hoverBackgroundColor: SELECT_COLOR_HOVER, hoverBorderColor: SELECT_COLOR_HOVER, hoverBorderWidth: 0 },
                 { label: 'Дефицит,%', data: dv, backgroundColor: pc2, borderColor: pc2, borderWidth: 0, borderRadius: 0,
                     barPercentage: 0.97, categoryPercentage: 0.97, stack: 'total', minBarLength: 0,
-                    hoverBackgroundColor: '#cc0000', hoverBorderColor: '#cc0000', hoverBorderWidth: 0 }
+                    hoverBackgroundColor: SELECT_COLOR_DEF_HOVER, hoverBorderColor: SELECT_COLOR_DEF_HOVER, hoverBorderWidth: 0 }
             ]
         },
         options: {
@@ -956,15 +1067,15 @@ export function createRatingChart(data, type) {
                 if (elements?.length) {
                     const hi = elements[0].index;
                     cnv.style.cursor = 'pointer';
-                    ds0.backgroundColor = dd.map((_, i) => i === hi ? '#ff1a1a' : isSel(i) ? '#ff0000' : '#36AE4C');
-                    ds0.borderColor = ds0.backgroundColor; ds0.hoverBackgroundColor = '#ff1a1a';
-                    ds1.backgroundColor = dd.map((_, i) => i === hi ? '#cc0000' : isSel(i) ? '#cc0000' : '#ED933B');
-                    ds1.borderColor = ds1.backgroundColor; ds1.hoverBackgroundColor = '#cc0000';
+                    ds0.backgroundColor = dd.map((_, i) => i === hi ? SELECT_COLOR_HOVER : isSel(i) ? SELECT_COLOR : '#36AE4C');
+                    ds0.borderColor = ds0.backgroundColor; ds0.hoverBackgroundColor = SELECT_COLOR_HOVER;
+                    ds1.backgroundColor = dd.map((_, i) => i === hi ? SELECT_COLOR_DEF_HOVER : isSel(i) ? SELECT_COLOR_DEF : '#ED933B');
+                    ds1.borderColor = ds1.backgroundColor; ds1.hoverBackgroundColor = SELECT_COLOR_DEF_HOVER;
                 } else {
                     cnv.style.cursor = 'default';
-                    ds0.backgroundColor = dd.map((_, i) => isSel(i) ? '#ff0000' : '#36AE4C');
+                    ds0.backgroundColor = dd.map((_, i) => isSel(i) ? SELECT_COLOR : '#36AE4C');
                     ds0.borderColor = ds0.backgroundColor;
-                    ds1.backgroundColor = dd.map((_, i) => isSel(i) ? '#cc0000' : '#ED933B');
+                    ds1.backgroundColor = dd.map((_, i) => isSel(i) ? SELECT_COLOR_DEF : '#ED933B');
                     ds1.borderColor = ds1.backgroundColor;
                 }
                 state.ratingChart.update('none');
@@ -1074,13 +1185,27 @@ export function createRatingChart(data, type) {
                     const bw = bar.width || 1;
                     const mw = Math.max(bw, 6);
                     const x = bar.x - mw / 2;
+
                     ctx.save();
-                    ctx.fillStyle = 'rgba(255,26,26,0.45)';
+
+                    // 1. Более прозрачная заливка (было 0.35, стало 0.12)
+                    ctx.fillStyle = 'rgba(30, 111, 255, 0.35)';
                     ctx.fillRect(x, chartArea.top, mw, chartArea.bottom - chartArea.top);
-                    ctx.strokeStyle = '#ff0000'; ctx.lineWidth = 2;
-                    ctx.beginPath(); ctx.moveTo(bar.x, chartArea.top); ctx.lineTo(bar.x, chartArea.bottom); ctx.stroke();
-                    ctx.fillStyle = '#ff0000';
-                    ctx.beginPath(); ctx.arc(bar.x, chartArea.top + 6, 5, 0, Math.PI * 2); ctx.fill();
+
+                    // 2. Более тонкая и прозрачная линия (было 2px, стало 1px)
+                    ctx.strokeStyle = 'rgba(30, 111, 255, 0.6)';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(bar.x, chartArea.top);
+                    ctx.lineTo(bar.x, chartArea.bottom);
+                    ctx.stroke();
+
+                    // 3. Маленькая и полупрозрачная точка сверху вместо большого круга
+                    ctx.fillStyle = 'rgba(30, 111, 255, 0.7)';
+                    ctx.beginPath();
+                    ctx.arc(bar.x, chartArea.top + 4, 3, 0, Math.PI * 2);
+                    ctx.fill();
+
                     ctx.restore();
                 }
             }

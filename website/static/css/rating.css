@@ -8838,3 +8838,241 @@ confirm-modal__btn--yes {
 .tabulator-row.tabulator-selected:hover {
     background-color: #bfbfbf !important;
 }
+.calc-progress-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.calc-progress-modal__backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+}
+.calc-progress-modal__dialog {
+    position: relative;
+    background: #fff;
+    border-radius: 12px;
+    padding: 24px 28px;
+    min-width: 360px;
+    max-width: 90vw;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.calc-progress-modal__title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #1a1a1a;
+}
+.calc-progress-modal__region {
+    font-size: 15px;
+    color: #0066ff;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.calc-progress-modal__counter {
+    font-size: 13px;
+    color: #666;
+}
+.calc-progress-modal__bar {
+    height: 8px;
+    background: #e8e8e8;
+    border-radius: 4px;
+    overflow: hidden;
+}
+.calc-progress-modal__bar-fill {
+    height: 100%;
+    width: 0;
+    background: linear-gradient(90deg, #4AC15D, #43A047);
+    border-radius: 4px;
+    transition: width 0.25s ease;
+}
+.calc-progress-modal__actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 4px;
+}
+.calc-progress-modal__cancel {
+    padding: 8px 18px;
+}
+/* ===== Итоговый попап расчёта регионов ===== */
+.calc-result-popup {
+    position: fixed;
+    inset: 0;
+    z-index: 10001;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.45);
+}
+.calc-result-popup__dialog {
+    background: #fff;
+    border-radius: 12px;
+    padding: 22px 26px;
+    min-width: 340px;
+    max-width: 90vw;
+    max-height: 80vh;
+    overflow-y: auto;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.calc-result-popup__title {
+    font-size: 17px;
+    font-weight: 700;
+}
+.calc-result-popup__title--ok   { color: #43A047; }
+.calc-result-popup__title--warn { color: #ED933B; }
+.calc-result-popup__title--err  { color: #cc0000; }
+.calc-result-popup__counter {
+    font-size: 14px;
+    color: #333;
+}
+.calc-result-popup__subtitle {
+    font-size: 13px;
+    font-weight: 600;
+    color: black;
+    margin-top: 6px;
+}
+.calc-result-popup__list {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 14px;
+    color: #1a1a1a;
+}
+.calc-result-popup__list--err { color: #cc0000; }
+.calc-result-popup__empty {
+    font-size: 14px;
+    color: #888;
+    font-style: italic;
+}
+.calc-result-popup__actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 8px;
+}
+.chart-tooltip__actions {
+    display: flex;
+    justify-content: flex-end;
+    padding: 8px 12px 4px;
+}
+.chart-tooltip .ss-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid #000;
+    background: #fff;
+    cursor: pointer;
+    border-radius: 4px;
+    padding: 0;
+    color: #000;
+}
+.chart-tooltip .ss-btn--clear:hover {
+    background: #ffe5e5;
+    color: #c00;
+    border-color: #c00;
+}.chart-tooltip__actions {
+     display: flex;
+     justify-content: flex-end;
+     padding: 8px 12px 4px;
+ }
+.chart-tooltip .ss-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid #000;
+    background: #fff;
+    cursor: pointer;
+    border-radius: 4px;
+    padding: 0;
+    color: #000;
+}
+.chart-tooltip .ss-btn--clear:hover {
+    background: #ffe5e5;
+    color: #c00;
+    border-color: #c00;
+}
+.chart-tooltip__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.chart-tooltip__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    /* ваши текущие стили заголовка (font-weight и т.п.) сохраняются */
+}
+.chart-tooltip .ss-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid #000;
+    background: #fff;
+    cursor: pointer;
+    border-radius: 4px;
+    padding: 0;
+    color: #000;
+}
+.chart-tooltip .ss-btn--clear:hover {
+    background: #ffe5e5;
+    color: #c00;
+    border-color: #c00;
+}
+#chart-item-tooltip {
+    pointer-events: auto !important; /* Обязательно для кликов */
+    z-index: 10000;                  /* Поверх графика */
+}
+
+.chart-tooltip__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.chart-tooltip__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    /* ваши стили заголовка */
+}
+
+.chart-tooltip .ss-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid #000;
+    background: #fff;
+    cursor: pointer;
+    border-radius: 4px;
+    padding: 0;
+    color: #000;
+    pointer-events: auto !important; /* Обязательно */
+    position: relative;
+    z-index: 10001;
+}
+
+.chart-tooltip .ss-btn--clear:hover {
+    background: #ffe5e5;
+    color: #c00;
+    border-color: #c00;
+}
