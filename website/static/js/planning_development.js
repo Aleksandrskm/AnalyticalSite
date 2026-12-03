@@ -5,7 +5,65 @@ import { Loader } from './Loader.js';
 // ==================== Конфигурация API ====================
 
 const API_BASE_URL = 'http://185.192.247.60:8910';
-const TARGET_SETTLEMENT_ID = 13917429;
+
+// ==================== localStorage-хелперы ====================
+
+const LS_KEYS = {
+    regions: 'pd_regions',
+    idNp: 'pd_id_np'
+};
+
+function lsGet(key, def = '') {
+    try {
+        const v = localStorage.getItem(key);
+        return v === null ? def : v;
+    } catch {
+        return def;
+    }
+}
+
+function lsSet(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch { /* приватный режим — молча игнорируем */ }
+}
+
+// ==================== Чтение параметров URL ====================
+
+/**
+ * Пример ссылки: /planning_development?regions=29&id_np=11428329
+ *   regions — сохраняем для других страниц/переходов;
+ *   id_np   — ID населённого пункта, для которого строим карточки.
+ *
+ * Приоритет источников ID:
+ *   1) ?id_np=... из URL
+ *   2) pd_id_np из localStorage (если пользователь уже открывал страницу)
+ *   3) DEFAULT_SETTLEMENT_ID — прежнее значение по умолчанию (13917429)
+ */
+const DEFAULT_SETTLEMENT_ID = 13917429;
+
+const urlParams     = new URLSearchParams(window.location.search);
+const regionsParam  = urlParams.get('regions');
+const idNpParam     = urlParams.get('id_np');
+
+if (regionsParam) lsSet(LS_KEYS.regions, regionsParam);
+if (idNpParam)    lsSet(LS_KEYS.idNp, idNpParam);
+
+const effectiveIdNp =
+    idNpParam ||
+    lsGet(LS_KEYS.idNp, '') ||
+    String(DEFAULT_SETTLEMENT_ID);
+
+const TARGET_SETTLEMENT_ID = effectiveIdNp;
+
+console.log(
+    '[pd] effective id_np =', TARGET_SETTLEMENT_ID,
+    '(from',
+        idNpParam ? 'URL' :
+        lsGet(LS_KEYS.idNp, '') ? 'localStorage' :
+        'DEFAULT',
+    ')'
+);
 
 // ==================== Справочники ====================
 
@@ -138,7 +196,8 @@ function findSettlementNode(raw) {
     if (typeof raw !== 'object') return null;
 
     const idValue = raw.id ?? raw.settlement_id;
-    const idMatches = idValue != null && String(idValue) === String(TARGET_SETTLEMENT_ID);
+    const idMatches = idValue != null &&
+        String(idValue) === String(TARGET_SETTLEMENT_ID);
     const hasName = raw.name || raw.settlement_name || raw.title;
     const looksLikeSettlement = hasName && (
         raw.population != null || raw.region_name != null ||
@@ -298,7 +357,7 @@ function buildCardData(rawRating, cardDef) {
         percent,
         qty:       toDisplayValue(pick('count_res')),
         area:      toDisplayValue(pick('communication_coverage_percent')),
-        capacity:  toDisplayValue(pick('count_abonents')),
+        capacity:  toDisplayValue(pick('population_percent')),
         traffic:   toDisplayValue(pick('traffic_percent')),
         operators: toDisplayValue(pick('operators_percent'))
     };
@@ -538,29 +597,67 @@ function renderUnifiedGrid(rawRating) {
     const allCards = buildAllCardData(rawRating);
     const groups = groupCardsByCategory(allCards);
 
-    const fragment = document.createDocumentFragment();
+    // Ряд заголовков (шкалы по видам связи)
+    const headersRow = document.createElement('div');
+    headersRow.className = 'pd-headers-row';
+
+    // Ряд колонок с карточками — по умолчанию скрыт
+    const cardsRow = document.createElement('div');
+    cardsRow.className = 'pd-cards-row';
+    cardsRow.hidden = true;
+
     const categoryAverages = [];
 
     for (const category of CATEGORY_ORDER) {
         const cards = groups.get(category);
         if (!cards || !cards.length) continue;
 
-        const column = document.createElement('section');
-        column.className = 'pd-category-column';
-
         const avg = averagePercent(cards);
         categoryAverages.push(avg);
-        column.appendChild(createTypeGaugeHeader(category, avg));
 
-        const list = document.createElement('div');
-        list.className = 'pd-category-column__cards';
-        for (const item of cards) list.appendChild(createCard(item));
-        column.appendChild(list);
+        // Заголовок колонки (шкала категории) — идёт в ряд заголовков
+        headersRow.appendChild(createTypeGaugeHeader(category, avg));
 
-        fragment.appendChild(column);
+        // Колонка с карточками — идёт в ряд карточек
+        const column = document.createElement('div');
+        column.className = 'pd-category-column__cards';
+        for (const item of cards) column.appendChild(createCard(item));
+        cardsRow.appendChild(column);
     }
 
-    container.replaceChildren(fragment);
+    // Общая плашка-переключатель под заголовками
+    const expandBar = document.createElement('div');
+    expandBar.className = 'pd-expand-bar';
+
+    const toggleButton = document.createElement('button');
+    toggleButton.type = 'button';
+    toggleButton.className = 'pd-expand-bar__button';
+    toggleButton.setAttribute('aria-expanded', 'false');
+    toggleButton.setAttribute('aria-label', 'Показать подробную информацию');
+
+    const arrow = document.createElement('span');
+    arrow.className = 'pd-expand-bar__arrow';
+    arrow.textContent = '▼';
+    toggleButton.appendChild(arrow);
+
+    toggleButton.addEventListener('click', () => {
+        const expanded = toggleButton.getAttribute('aria-expanded') === 'true';
+        const next = !expanded;
+
+        toggleButton.setAttribute('aria-expanded', String(next));
+        toggleButton.setAttribute(
+            'aria-label',
+            next ? 'Скрыть подробную информацию' : 'Показать подробную информацию'
+        );
+        cardsRow.hidden = !next;              // открыть / закрыть карточки
+        arrow.textContent = next ? '▲' : '▼'; // стрелка вверх / вниз
+    });
+
+    expandBar.appendChild(toggleButton);
+
+    // Порядок: заголовки → плашка → карточки.
+    // Плашка всегда остаётся под заголовками, даже когда карточки скрыты.
+    container.replaceChildren(headersRow, expandBar, cardsRow);
 
     // Общая обеспеченность — среднее по категориям
     const overall = categoryAverages.length
@@ -614,6 +711,28 @@ async function initPage() {
     loader.show('Загрузка данных...');
 
     try {
+        // Защита от пустой строки в явном ?id_np=
+        // (в норме TARGET_SETTLEMENT_ID всегда непустой — DEFAULT_SETTLEMENT_ID как последний фолбэк)
+        if (!TARGET_SETTLEMENT_ID) {
+            console.error('[pd] Не задан ID населённого пункта (id_np).');
+            setText('pd-header-name', 'Населённый пункт не выбран');
+            setText('pd-header-region', '—');
+            setText('pd-header-district', '—');
+            setText('pd-info-population', '—');
+            setText('pd-info-area', '—');
+            setText('pd-info-lat', '—');
+            setText('pd-info-lon', '—');
+            setText('pd-info-fias', '—');
+            renderUnifiedGrid(null);
+            showErrorBanner(
+                'Не указан ID населённого пункта.\n\n' +
+                'Передайте его в URL, например:\n' +
+                '  /planning_development?regions=29&id_np=11428329\n\n' +
+                'или выберите НП в списке на предыдущей странице.'
+            );
+            return;
+        }
+
         const [settlementRes, ratingRes] = await Promise.allSettled([
             fetchSettlementById(TARGET_SETTLEMENT_ID),
             fetchCommunicationRating(TARGET_SETTLEMENT_ID)

@@ -188,27 +188,34 @@ body {
     z-index: 2;
 }
 
-/* Колонки растягиваются на всю ширину экрана, но не меньше 250px */
+/* Сетка-контейнер: вертикальный поток из трёх рядов */
 .pd-unified-grid {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+/* Ряды заголовков и карточек — одинаковые 7 колонок */
+.pd-headers-row,
+.pd-cards-row {
     display: grid;
     grid-template-columns: repeat(7, minmax(250px, 1fr));
     width: 100%;
 }
 
-/* Колонки */
-.pd-category-column {
-    border-right: 2px solid var(--pd-border-color);
-    display: flex;
-    flex-direction: column;
-    min-width: 0; /* Позволяет колонке корректно сжиматься внутри сетки */
+/* Атрибут hidden у ряда карточек должен скрывать его полностью */
+.pd-cards-row[hidden] {
+    display: none;
 }
-.pd-category-column:last-child { border-right: none; }
 
-/* Заголовок колонки и шкала */
+/* ==================== Заголовок колонки и шкала ==================== */
 .pd-column-header {
     display: flex; flex-direction: column; align-items: center;
     padding: 5px; border-bottom: 2px solid var(--pd-border-color); min-height: 110px;
+    border-right: 2px solid var(--pd-border-color);
 }
+.pd-headers-row > .pd-column-header:last-child { border-right: none; }
+
 /* Заголовок категории (только прямой потомок) */
 .pd-column-header > b {
     font-size: 20px;
@@ -242,8 +249,48 @@ body {
     line-height: 1.2;
 }
 
-/* Список карточек */
-.pd-category-column__cards { display: flex; flex-direction: column; gap: 10px; padding: 5px; }
+/* ==================== Плашка-переключатель ==================== */
+.pd-expand-bar {
+    border-bottom: 2px solid var(--pd-border-color);
+    background: #eef3ff;
+    text-align: center;
+    padding: 4px 0;
+}
+
+.pd-expand-bar__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid var(--pd-border-color);
+    cursor: pointer;
+    padding: 4px 70px;
+    font-family: var(--pd-font);
+    font-size: 23px;
+    font-weight: bold;
+    color: #0000cc;
+    line-height: 1;
+}
+
+.pd-expand-bar__button:hover {
+    color: #0033aa;
+    background: #dde6ff;
+}
+
+.pd-expand-bar__arrow {
+    display: inline-block;
+}
+
+/* ==================== Колонки с карточками ==================== */
+.pd-category-column__cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 5px;
+    min-width: 0;
+    border-right: 2px solid var(--pd-border-color);
+}
+.pd-cards-row > .pd-category-column__cards:last-child { border-right: none; }
 
 /* ==================== Карточка ==================== */
 .pd-card {
@@ -336,33 +383,33 @@ body {
 /* ==================== Таблица внутри карточки ==================== */
 /* В один столбик: наименование сверху, значение снизу.
    Шрифты — исходные (12px, monospace, значение bold).
-   Ширина 42%, прижата к правому краю. */
+   Ширина 65%, прижата к правому краю. */
 .pd-card-table {
     width: 65%;
     min-width: 0;
     flex: 0 1 65%;
     border-collapse: collapse;
     font-size: 14px;
-    margin: 0 0 0 auto; /* ИЗМЕНЕНО: прижимает таблицу к правому краю */
-    table-layout: fixed; /* фиксирует таблицу, не дает расширяться от текста */
+    margin: 0 0 0 auto;
+    table-layout: fixed;
 }
 
 .pd-card-table td {
     padding: 2px 2px;
     line-height: 1.2;
     vertical-align: middle;
-    white-space: nowrap; /* Оставляем в одну строку */
-    overflow: hidden;    /* обрезаем текст, если он не влезает */
-    text-overflow: ellipsis; /* добавляет многоточие (...) */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-/* Наименование — верхняя строка пары, старый стиль */
+/* Наименование — верхняя строка пары */
 .pd-card-table .td-label {
     text-align: left;
     font-family: monospace, sans-serif;
 }
 
-/* Значение — нижняя строка пары, старый стиль, выравнивание по левому краю */
+/* Значение — нижняя строка пары */
 .pd-card-table .td-value {
     text-align: left;
     font-weight: bold;
