@@ -313,9 +313,9 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
     buttonsBar.style.cssText = `display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap;`;
 
     const detailBtn = document.createElement('button');
-    detailBtn.textContent = 'Детализация обеспеченности НП';
+    detailBtn.textContent = 'Характеристика обеспеченности НП';
     detailBtn.className = 'res-modal-close-btn';
-    detailBtn.style.background = '#0066ff';
+    detailBtn.style.background = '#60a7f5';
     detailBtn.style.color = '#fff';
     detailBtn.style.border = '1.5px solid #0044cc';
     detailBtn.addEventListener('click', () => {
@@ -324,10 +324,12 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
         window.open(`http://185.192.247.60:9105/ns/${encodeURIComponent(id)}`, '_blank');
     });
 
+
+
     const editBtn = document.createElement('button');
     editBtn.textContent = 'Сохранить изменения';
     editBtn.className = 'res-modal-close-btn';
-    editBtn.style.background = '#0066ff';
+    editBtn.style.background = '#60a7f5';
     editBtn.style.color = '#fff';
     editBtn.addEventListener('click', async () => {
         await handleEditRow(fieldRefs, settlementId, modal);
@@ -338,7 +340,21 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
     closeBtn.className = 'res-modal-close-btn';
     closeBtn.addEventListener('click', () => modal.remove());
 
+    // Новая кнопка
+    const planningBtn = document.createElement('button');
+    planningBtn.textContent = 'Детализация обеспеченности НП';
+    planningBtn.className = 'res-modal-close-btn';
+    planningBtn.style.background = '#60a7f5';
+    planningBtn.style.color = '#fff';
+    planningBtn.style.border = '1.5px solid #0044cc';
+    planningBtn.addEventListener('click', () => {
+        const id = settlementId !== undefined && settlementId !== null ? settlementId : null;
+        if (!id) return;
+        window.open(`http://185.192.247.60:8955/planning_development?regions=29&id_np=${encodeURIComponent(id)}`, '_blank');
+    });
+
     buttonsBar.appendChild(detailBtn);
+    buttonsBar.appendChild(planningBtn);   // ← новая кнопка
     buttonsBar.appendChild(editBtn);
     buttonsBar.appendChild(closeBtn);
     footer.appendChild(buttonsBar);

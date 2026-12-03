@@ -1189,11 +1189,11 @@ export function createRatingChart(data, type) {
                     ctx.save();
 
                     // 1. Более прозрачная заливка (было 0.35, стало 0.12)
-                    ctx.fillStyle = 'rgba(30, 111, 255, 0.35)';
+                    ctx.fillStyle = SELECT_COLOR;
                     ctx.fillRect(x, chartArea.top, mw, chartArea.bottom - chartArea.top);
 
                     // 2. Более тонкая и прозрачная линия (было 2px, стало 1px)
-                    ctx.strokeStyle = 'rgba(30, 111, 255, 0.6)';
+                    ctx.strokeStyle = SELECT_COLOR;
                     ctx.lineWidth = 1;
                     ctx.beginPath();
                     ctx.moveTo(bar.x, chartArea.top);
@@ -1201,7 +1201,7 @@ export function createRatingChart(data, type) {
                     ctx.stroke();
 
                     // 3. Маленькая и полупрозрачная точка сверху вместо большого круга
-                    ctx.fillStyle = 'rgba(30, 111, 255, 0.7)';
+                    ctx.fillStyle = SELECT_COLOR;
                     ctx.beginPath();
                     ctx.arc(bar.x, chartArea.top + 4, 3, 0, Math.PI * 2);
                     ctx.fill();

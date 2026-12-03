@@ -62,7 +62,7 @@ export async function openSettlementInfoModal(item) {
 
     const badge = document.createElement('div');
     const rv = rating.rating != null ? Number(rating.rating).toFixed(2) : 'не рассчитан';
-    badge.textContent = `Обеспеченность: ${rv}`;
+    badge.textContent = `Обеспеченность: ${rv} %`;
     badge.style.cssText = 'display:inline-block;padding:6px 14px;margin-bottom:12px;border-radius:6px;font-size:15px;font-weight:700;color:#fff;background:#4a90e2';
 
     const tw = document.createElement('div'); tw.className = 'res-table-wrapper';
@@ -95,8 +95,8 @@ export async function openSettlementInfoModal(item) {
     addRow('Муниципальное образование', settlement.district_name);
     addRow('Население', settlement.population);
     addRow('Площадь (км²)', settlement.area);
-    addRow('Широта', settlement.lat);
-    addRow('Долгота', settlement.lon);
+    addRow('Широта', settlement.lat.toFixed(4));
+    addRow('Долгота', settlement.lon.toFixed(4));
     addRow('Код ФИАС', settlement.fias_id);
 
     addSection('Обеспеченность');
@@ -114,17 +114,31 @@ export async function openSettlementInfoModal(item) {
 
     const bar = document.createElement('div');
     bar.style.cssText = 'display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap';
-    const db = document.createElement('button'); db.textContent = 'Детализация обеспеченности НП';
+    const db = document.createElement('button');
+    db.textContent = 'Характеристика обеспеченности НП';
     db.className = 'res-modal-close-btn';
-    db.style.cssText = 'background:#0066ff;color:#fff;border:1.5px solid #0044cc';
+    db.style.cssText = 'background:#60a7f5;color:#fff;border:1.5px solid #0044cc';
     db.addEventListener('click', () => {
         const id = item.id ?? null; if (!id) return;
         window.open(`${DETAIL_URL_BASE}${encodeURIComponent(id)}`, '_blank');
     });
-    const cb = document.createElement('button'); cb.textContent = 'Закрыть'; cb.className = 'res-modal-close-btn';
-    cb.addEventListener('click', () => modal.remove());
-    bar.append(db, cb); footer.appendChild(bar);
+    // Новая кнопка
+    const planningBtn = document.createElement('button');
+    planningBtn.textContent = 'Детализация обеспеченности НП';
+    planningBtn.className = 'res-modal-close-btn';
+    planningBtn.style.cssText = 'background:#60a7f5;color:#fff;border:1.5px solid #0044cc';
+    planningBtn.addEventListener('click', () => {
+        const id = item.id ?? null; if (!id) return;
+        window.open(`http://185.192.247.60:8955/planning_development?regions=29&id_np=${encodeURIComponent(id)}`, '_blank');
+    });
 
+    const cb = document.createElement('button');
+    cb.textContent = 'Закрыть';
+    cb.className = 'res-modal-close-btn';
+    cb.addEventListener('click', () => modal.remove());
+
+    bar.append(db, planningBtn, cb);   // ← новая кнопка в баре
+    footer.appendChild(bar);
     content.append(title, badge, tw);
     tw.appendChild(table);
     content.appendChild(footer);

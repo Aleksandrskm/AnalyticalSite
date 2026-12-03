@@ -276,8 +276,36 @@ function renderChartsBlock(container, items) {
     const chartsRow = document.createElement('div');
     chartsRow.className = 'compare-charts-row';
 
+    // --- НОВЫЙ БЛОК ЛЕГЕНДЫ ---
     const spacer = document.createElement('div');
     spacer.className = 'compare-charts-spacer';
+
+    // Стилизуем легенду, чтобы она была по центру своего отступа
+    spacer.style.display = 'flex';
+    spacer.style.flexDirection = 'column';
+    spacer.style.justifyContent = 'center';
+    spacer.style.padding = '0 15px';
+    spacer.style.fontSize = '12px';
+    spacer.style.fontWeight = 'bold';
+    spacer.style.gap = '8px';
+    spacer.style.color = '#000';
+
+    // Зеленый маркер (Обеспеченность)
+    const legendProvided = document.createElement('div');
+    legendProvided.style.display = 'flex';
+    legendProvided.style.alignItems = 'center';
+    legendProvided.style.gap = '6px';
+    legendProvided.innerHTML = `<span style="display:inline-block; width:14px; height:14px; background-color:#4AC15D; border-radius:2px; border:1px solid #388E3C;"></span> Обеспеченность,%`;
+
+    // Оранжевый маркер (Дефицит)
+    const legendDeficit = document.createElement('div');
+    legendDeficit.style.display = 'flex';
+    legendDeficit.style.alignItems = 'center';
+    legendDeficit.style.gap = '6px';
+    legendDeficit.innerHTML = `<span style="display:inline-block; width:14px; height:14px; background-color:#ED933B; border-radius:2px; border:1px solid #F57C00;"></span> Дефицит,%`;
+
+    spacer.append(legendProvided, legendDeficit);
+    // ---------------------------
 
     const chartsMovable = document.createElement('div');
     chartsMovable.className = 'compare-charts-movable';
@@ -318,18 +346,25 @@ function renderCardChart(chartContainer, item) {
     const chart = new Chart(canvas, {
         type: 'bar',
         data: {
-            labels: [''],
-            datasets: [
-                { label: 'Обесп.', data: [provided], backgroundColor: '#4AC15D', borderWidth: 0 },
-                { label: 'Дефицит', data: [deficit], backgroundColor: '#ED933B', borderWidth: 0 }
-            ]
+            labels: ['Обесп.', 'Дефицит'],
+            datasets: [{
+                data: [provided, deficit],
+                backgroundColor: ['#4AC15D', '#ED933B'], // Зеленый и оранжевый
+                borderWidth: 0,
+                // Убираем пустоту: делаем столбцы шире, убираем лишние отступы
+                barPercentage: 0.9,
+                categoryPercentage: 0.9
+            }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
             resizeDelay: 0,
             animation: { duration: 0 },
-            layout: { padding: 0 },
+            layout: {
+                // Немного отступа справа, чтобы крайний столбец не прилипал к рамке
+                padding: { top: 10, bottom: 0, left: 0, right: 5 }
+            },
             plugins: {
                 legend: { display: false },
                 tooltip: {
@@ -342,29 +377,41 @@ function renderCardChart(chartContainer, item) {
                     padding: 6,
                     callbacks: {
                         title: () => item.name || `ID: ${item.id}`,
-                        label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(1)}%`
+                        label: ctx => `${ctx.label}: ${ctx.parsed.y.toFixed(1)}%`
                     }
                 }
             },
             scales: {
-                x: { display: false, stacked: true, grid: { display: false } },
+                x: {
+                    // Включаем ось X для подписей снизу
+                    display: true,
+                    grid: { display: false },
+                    border: { display: true, color: '#000', width: 1 },
+                    ticks: {
+                        display: true,
+                        color: '#000',
+                        font: { size: 9, weight: 'bold' },
+                        padding: 2
+                    }
+                },
                 y: {
-                    stacked: true,
                     min: 0,
                     max: 100,
                     grid: { display: false },
+                    border: { display: true, color: '#000', width: 1 },
                     ticks: {
                         display: true,
                         font: { size: 9 },
+                        color: '#000',
                         stepSize: 50,
-                        callback: v => v + '%'
+                        callback: v => v + '%',
+                        padding: 2
                     }
                 }
             }
         }
     });
 
-    // Форсируем пересчёт размеров под фактический контейнер
     requestAnimationFrame(() => {
         try { chart.resize(); } catch (e) {}
     });
