@@ -328,6 +328,24 @@ async function postJSON(data, dbName = 'KA') {
   }
 }
 
+async function changeDescriptions(tableName, dbName = 'IO',fieldName, description ) {
+  try {
+    const response = await fetch(`http://${URL}/db/${tableName}/${fieldName}/description?db_name=${dbName}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+
+      },
+      body: JSON.stringify(description)
+    });
+    const result = await response.json();
+    console.log(`Success:`, result);
+    return result;
+  } catch (error) {
+    console.error(`Error:`, error);
+  }
+}
+
 async function getRowsTable(tableName, skipRows, rowsCount, dbName = 'KA') {
   try {
     const response = await fetch(`http://${URL}/db/select/${tableName}?db_name=${dbName}`, {
@@ -851,7 +869,7 @@ async function postRecalculateAvailability(groupName, date) {
 }
 
 export {
-  editRow, deleteRow, insertRow, postJSON, getRowsTable, changeQuery,
+  editRow,changeDescriptions, deleteRow, insertRow, postJSON, getRowsTable, changeQuery,
   selectQuery, recalculateKas, recalculateKA, getDistanceBeam,
   updateOrInsert, getActiveSessions, getAllUsers, postUsersActivity,
   getSatelliteGroups, getSatellitesByGroup, getSatelliteBeams,postRatingRegion,
