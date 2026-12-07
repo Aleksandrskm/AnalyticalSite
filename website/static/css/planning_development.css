@@ -1,11 +1,23 @@
 /* ==================== Переменные и сброс ==================== */
 :root {
     --pd-border-color: #000;
+    --pd-border: 2px solid var(--pd-border-color);
+    --pd-border-thin: 1px solid var(--pd-border-color);
     --pd-bg-color: #fff;
     --pd-text-color: #000;
     --pd-positive-color: #008000;
     --pd-negative-color: #cc0000;
-    --pd-gradient: linear-gradient(90deg, #f57c00 0 20%, #5ff1ff 20% 40%, #618CEA 40% 60%, #69f034 60% 80%, #0f8a0b 80% 100%);
+    --pd-scale-green-dark: #0f8a0b;
+    --pd-scale-green-light: #69f034;
+    --pd-scale-blue: #618CEA;
+    --pd-scale-cyan: #5ff1ff;
+    --pd-scale-orange: #f57c00;
+    --pd-gradient: linear-gradient(90deg,
+        var(--pd-scale-orange) 0 20%,
+        var(--pd-scale-cyan) 20% 40%,
+        var(--pd-scale-blue) 40% 60%,
+        var(--pd-scale-green-light) 60% 80%,
+        var(--pd-scale-green-dark) 80% 100%);
     --pd-font: Arial, Helvetica, sans-serif;
 }
 
@@ -57,7 +69,7 @@ body {
 
 .pd-panel {
     background: var(--pd-bg-color);
-    border: 2px solid var(--pd-border-color);
+    border: var(--pd-border);
     padding: 10px;
     display: flex;
     flex-direction: column;
@@ -65,14 +77,12 @@ body {
 
 .pd-location-data { flex: 1 1 350px; }
 
-/* Заголовок прижат к верху панели */
 .pd-overall {
     flex: 1 1 450px;
     text-align: center;
     justify-content: flex-start;
 }
 
-/* Панель коэффициентов — grid: слева пусто, справа кнопки по ширине max-content */
 .pd-weights {
     flex: 2 1 200px;
     display: grid;
@@ -81,7 +91,6 @@ body {
     gap: 10px;
 }
 
-/* Кнопки коэффициентов — правая колонка, ширина = самая длинная надпись, одна строка */
 .pd-weights > .pd-expand-button {
     grid-column: 2;
     width: 100%;
@@ -89,29 +98,27 @@ body {
     justify-self: stretch;
 }
 
-/* Раскрывающиеся панели — на всю ширину контейнера */
 .pd-weights > .pd-expand-content {
     grid-column: 1 / -1;
 }
 
-/* Показатели */
 .pd-panel-title { font-size: 14px; font-weight: bold; margin-bottom: 10px; }
 
-/* Таблица показателей — с явными разграничительными линиями */
+/* Таблица показателей */
 .pd-info-table {
     width: 100%;
     border-collapse: collapse;
     font-size: 14px;
-    border: 1px solid var(--pd-border-color);
+    border: var(--pd-border-thin);
 }
 .pd-info-table td {
     padding: 6px 8px;
-    border: 1px solid var(--pd-border-color);
+    border: var(--pd-border-thin);
 }
 .pd-align-right { text-align: right; font-weight: bold; }
 .pd-small-text { font-size: 12px; font-weight: normal; }
 
-/* Общая обеспеченность — заголовок выше */
+/* Общая обеспеченность */
 .pd-overall-title {
     font-size: 20px;
     color: #0000cc;
@@ -121,36 +128,53 @@ body {
 
 .pd-gauge { position: relative; width: 80%; margin: 0 auto; }
 .pd-gauge-track {
-    position: relative; width: 100%; height: 20px;
-    background: var(--pd-gradient); border: 1px solid #000;
+    position: relative;
+    width: 100%;
+    height: 20px;
+    background: var(--pd-gradient);
+    border: var(--pd-border-thin);
 }
+
 .pd-gauge-marker {
-    position: absolute; top: 50%; width: 22px; height: 22px;
-    border: 4px solid #008000; border-radius: 50%; background: #fff;
+    position: absolute;
+    top: 50%;
+    width: 22px;
+    height: 22px;
+    border: 4px solid var(--pd-positive-color);
+    border-radius: 50%;
+    background: #fff;
     transform: translate(-50%, -50%);
 }
 
 .pd-gauge-marker-top {
-    position: absolute; top: 50%; width: 30px; height: 30px;
-    border: 4px solid #008000; border-radius: 50%; background: #fff;
+    position: absolute;
+    top: 50%;
+    width: 30px;
+    height: 30px;
+    border: 4px solid var(--pd-positive-color);
+    border-radius: 50%;
+    background: #fff;
     transform: translate(-50%, -50%);
 }
 
 .pd-overall-legend {
-    display: flex; justify-content: center; gap: 30px;
-    margin-top: 20px; font-size: 16px;
+    display: flex;
+    justify-content: center;
+    gap: 30px;
+    margin-top: 20px;
+    font-size: 16px;
 }
 .pd-positive { color: var(--pd-positive-color); font-weight: bold; }
 .pd-negative { color: var(--pd-negative-color); font-weight: bold; }
 
-/* Кнопки коэффициентов */
+/* Кнопки коэффициентов — фон #f0f0f0 (как у pd-expand-bar__button) */
 .pd-link-title {
     display: flex;
     justify-content: space-between;
     align-items: center;
     padding: 6px 8px;
-    background: var(--pd-bg-color);
-    border: 2px solid var(--pd-border-color);
+    background: #f0f0f0;
+    border: var(--pd-border);
     color: #0000cc;
     font-size: 17px;
     font-weight: bold;
@@ -160,18 +184,19 @@ body {
 }
 .pd-link-title span { font-size: 17px; transition: transform 0.2s; }
 .pd-expand-button.is-open span { transform: rotate(90deg); }
-.pd-expand-content { border: 1px solid #000; padding: 5px; margin-top: -5px; background: #fff; }
+.pd-expand-content { border: var(--pd-border-thin); padding: 5px; margin-top: -5px; background: #fff; }
 .pd-coeff-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.pd-coeff-table th, .pd-coeff-table td { border: 1px solid #000; padding: 4px; text-align: left; }
+.pd-coeff-table th, .pd-coeff-table td { border: var(--pd-border-thin); padding: 4px; text-align: left; }
 
-/* ==================== Объединенная таблица ==================== */
+/* ==================== Объединённая таблица ==================== */
 .pd-unified-table-wrapper {
-    border: 2px solid var(--pd-border-color);
+    border-left: var(--pd-border);
+    border: var(--pd-border);
     background: var(--pd-bg-color);
     display: flex;
     flex-direction: column;
-    overflow: auto;                    /* оба скроллбара */
-    max-height: calc(100vh - 280px);   /* обёртка вписывается в вьюпорт */
+    overflow: auto;
+    max-height: calc(100vh - 280px);
 }
 
 .pd-blue-title {
@@ -180,22 +205,20 @@ body {
     font-weight: bold;
     color: #0000cc;
     padding: 10px 0;
-    border-bottom: 2px solid var(--pd-border-color);
+    border-bottom: var(--pd-border);
     position: sticky;
     top: 0;
     left: 0;
     background: var(--pd-bg-color);
-    z-index: 2;
+    z-index: 11;
 }
 
-/* Сетка-контейнер: вертикальный поток из трёх рядов */
 .pd-unified-grid {
     display: flex;
     flex-direction: column;
     width: 100%;
 }
 
-/* Ряды заголовков и карточек — одинаковые 7 колонок */
 .pd-headers-row,
 .pd-cards-row {
     display: grid;
@@ -203,20 +226,20 @@ body {
     width: 100%;
 }
 
-/* Атрибут hidden у ряда карточек должен скрывать его полностью */
-.pd-cards-row[hidden] {
-    display: none;
-}
+.pd-cards-row[hidden] { display: none; }
 
 /* ==================== Заголовок колонки и шкала ==================== */
 .pd-column-header {
-    display: flex; flex-direction: column; align-items: center;
-    padding: 5px; border-bottom: 2px solid var(--pd-border-color); min-height: 110px;
-    border-right: 2px solid var(--pd-border-color);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 5px;
+    border-bottom: var(--pd-border);
+    min-height: 110px;
+    border-right: var(--pd-border);
 }
 .pd-headers-row > .pd-column-header:last-child { border-right: none; }
 
-/* Заголовок категории (только прямой потомок) */
 .pd-column-header > b {
     font-size: 20px;
     color: #0000cc;
@@ -225,7 +248,6 @@ body {
     min-height: 34px;
 }
 
-/* Значение внутри легенды наследует цвет и размер от .pd-positive/.pd-negative */
 .pd-column-header .pd-type-legend b {
     font-size: inherit;
     margin: 0;
@@ -233,10 +255,8 @@ body {
     color: inherit;
 }
 
-/* Шкала в шапке колонки — короче (было 90%) */
 .pd-column-header .pd-gauge-track { width: 90%; height: 12px; }
 
-/* Легенда шапки — вертикально: «Дефицит» под «Обеспеченностью» */
 .pd-column-header .pd-type-legend {
     display: flex;
     flex-direction: column;
@@ -251,18 +271,18 @@ body {
 
 /* ==================== Плашка-переключатель ==================== */
 .pd-expand-bar {
-    border-bottom: 2px solid var(--pd-border-color);
-    background: #eef3ff;
-    text-align: center;
-    padding: 4px 0;
+    border-bottom: var(--pd-border);
+    background: var(--pd-bg-color);
+    text-align: right;
+    padding: 4px 10px;
 }
 
 .pd-expand-bar__button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: transparent;
-    border: 1px solid var(--pd-border-color);
+    background: #f0f0f0;
+    border: var(--pd-border-thin);
     cursor: pointer;
     padding: 4px 70px;
     font-family: var(--pd-font);
@@ -277,8 +297,16 @@ body {
     background: #dde6ff;
 }
 
+/* Стрелка — сплошная заливка цветом контура (наследует color кнопки) */
 .pd-expand-bar__arrow {
     display: inline-block;
+    font-size: inherit;
+    line-height: 1;
+    transition: transform 0.2s;
+}
+
+.pd-expand-bar__button.is-open .pd-expand-bar__arrow {
+    transform: rotate(90deg);
 }
 
 /* ==================== Колонки с карточками ==================== */
@@ -288,15 +316,17 @@ body {
     gap: 10px;
     padding: 5px;
     min-width: 0;
-    border-right: 2px solid var(--pd-border-color);
+    border-right: var(--pd-border);
 }
 .pd-cards-row > .pd-category-column__cards:last-child { border-right: none; }
 
 /* ==================== Карточка ==================== */
 .pd-card {
-    border: 1px solid var(--pd-border-color);
+    border: 2px solid #000;
     background: var(--pd-bg-color);
-    display: flex; flex-direction: column; width: 100%;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
 }
 
 .pd-card__title {
@@ -304,22 +334,20 @@ body {
     font-size: 16px;
     font-weight: bold;
     padding: 2px;
-    border-bottom: 1px solid var(--pd-border-color);
+    border-bottom: var(--pd-border-thin);
     font-family: monospace, sans-serif;
 }
 
-/* Карточка: график слева, таблица справа */
 .pd-card-body {
     display: flex;
     align-items: stretch;
     position: relative;
     flex-grow: 1;
-    min-width: 0;      /* позволяет контейнеру сжиматься */
-    overflow: hidden;  /* скрывает выходящие за рамки элементы */
+    min-width: 0;
+    overflow: hidden;
 }
 
 /* ==================== Вертикальный график ==================== */
-/* Обёртка растягивается на высоту таблицы */
 .pd-chart-wrapper {
     position: relative;
     display: flex;
@@ -331,7 +359,6 @@ body {
     box-sizing: content-box;
 }
 
-/* Сам график — 90% высоты таблицы */
 .pd-mini-chart {
     position: relative;
     display: flex;
@@ -342,20 +369,19 @@ body {
     background: #fff;
     flex-shrink: 0;
     overflow: visible;
-    box-sizing: border-box;
     border: 1px solid #2c3e50;
     border-radius: 2px;
 }
 
 .pd-mini-chart__zone { flex: 1; width: 100%; }
 
-.pd-mini-chart__zone:nth-child(1) { background: #008000; }
-.pd-mini-chart__zone:nth-child(2) { background: #00ff00; }
-.pd-mini-chart__zone:nth-child(3) { background: #0000ff; }
-.pd-mini-chart__zone:nth-child(4) { background: #00ffff; }
-.pd-mini-chart__zone:nth-child(5) { background: #ff7f00; }
+/* Цвета зон согласованы с JS-функцией getScaleColor() и --pd-gradient */
+.pd-mini-chart__zone:nth-child(1) { background: var(--pd-scale-green-dark); }
+.pd-mini-chart__zone:nth-child(2) { background: var(--pd-scale-green-light); }
+.pd-mini-chart__zone:nth-child(3) { background: var(--pd-scale-blue); }
+.pd-mini-chart__zone:nth-child(4) { background: var(--pd-scale-cyan); }
+.pd-mini-chart__zone:nth-child(5) { background: var(--pd-scale-orange); }
 
-/* Горизонтальная стрелка (позиционируется относительно .pd-mini-chart) */
 .pd-arrow-group {
     position: absolute;
     left: calc(100% + 6px);
@@ -369,25 +395,20 @@ body {
     z-index: 10;
 }
 
-/* Блочная стрелка (SVG-фигура в стиле Paint): контур 1 px + заливка зоны */
 .pd-mini-arrow {
     display: block;
     margin: 0;
     padding: 0;
     border: 0;
     background: none;
-    overflow: visible;                 /* чтобы 1 px контура не обрезался по краям viewBox */
+    overflow: visible;
     shape-rendering: geometricPrecision;
 }
 
 /* ==================== Таблица внутри карточки ==================== */
-/* В один столбик: наименование сверху, значение снизу.
-   Шрифты — исходные (12px, monospace, значение bold).
-   Ширина 65%, прижата к правому краю. */
 .pd-card-table {
-    width: 65%;
-    min-width: 0;
     flex: 0 1 65%;
+    min-width: 0;
     border-collapse: collapse;
     font-size: 14px;
     margin: 0 0 0 auto;
@@ -395,7 +416,7 @@ body {
 }
 
 .pd-card-table td {
-    padding: 2px 2px;
+    padding: 2px;
     line-height: 1.2;
     vertical-align: middle;
     white-space: nowrap;
@@ -403,22 +424,19 @@ body {
     text-overflow: ellipsis;
 }
 
-/* Наименование — верхняя строка пары */
 .pd-card-table .td-label {
     text-align: left;
     font-family: monospace, sans-serif;
 }
 
-/* Значение — нижняя строка пары */
 .pd-card-table .td-value {
     text-align: left;
     font-weight: bold;
     font-family: monospace, sans-serif;
 }
 
-/* Разделитель между метриками — под значением; у последней строки снят */
 .pd-card-table .pd-card-table__value-row td {
-    border-bottom: 1px solid var(--pd-border-color);
+    border-bottom: var(--pd-border-thin);
 }
 .pd-card-table tr:last-child td {
     border-bottom: none;
