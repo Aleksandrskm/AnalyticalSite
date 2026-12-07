@@ -1,4 +1,4 @@
-import {editRow, deleteRow, insertRow, postJSON, getRowsTable, getDbNames, getTableNames} from './db.js';
+import {editRow, deleteRow, insertRow, postJSON, getRowsTable, getDbNames, getTableNames ,changeDescriptions} from './db.js';
 import { Modal } from "./Modal.js";
 import {Loader} from "./Loader.js";
 import { showReportModal, generateReportByFormat as generateReportByFormatUtil } from './report.js';
@@ -452,6 +452,133 @@ export function table(){
     const modalData = modalSql.querySelector('.modal_data');
     modalData.innerHTML = '';
 
+    // --- ДИНАМИЧЕСКОЕ ДОБАВЛЕНИЕ СТИЛЕЙ ДЛЯ МОДАЛКИ УВЕДОМЛЕНИЯ ---
+    if (!document.getElementById('confirm-modal-styles')) {
+      const style = document.createElement('style');
+      style.id = 'confirm-modal-styles';
+      style.textContent = `
+        @keyframes confirmFadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes confirmPopIn {
+          from { opacity: 0; transform: scale(0.95); }
+          to { opacity: 1; transform: scale(1); }
+        }
+        .confirm-modal-overlay {
+          position: fixed;
+          inset: 0;
+          background: rgba(10, 20, 40, 0.45);
+          backdrop-filter: blur(2px);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          z-index: 100000;
+          padding: 20px;
+          animation: confirmFadeIn 0.18s ease-out;
+        }
+        .confirm-modal {
+          background: #ffffff;
+          border-radius: 12px;
+          box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.05);
+          padding: 24px;
+          max-width: 400px;
+          width: 100%;
+          animation: confirmPopIn 0.2s ease-out;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+        }
+        .confirm-modal__title {
+          font-size: 18px;
+          font-weight: 800;
+          color: #1e3a8a;
+          margin-bottom: 12px;
+        }
+        .confirm-modal__message {
+          font-size: 14px;
+          color: #4b5563;
+          line-height: 1.45;
+          margin-bottom: 24px;
+          white-space: pre-line;
+        }
+        .confirm-modal__actions {
+          display: flex;
+          justify-content: flex-end;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+        .confirm-modal__btn {
+          padding: 10px 18px;
+          border-radius: 6px;
+          font-size: 14px;
+          font-weight: 600;
+          cursor: pointer;
+          border: 1.5px solid transparent;
+          transition: all 0.15s ease;
+          font-family: inherit;
+        }
+        .confirm-modal__btn--yes {
+          background: #2563eb;
+          border-color: #1d4ed8;
+          color: #ffffff;
+          box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+        }
+        .confirm-modal__btn--yes:hover {
+          background: #1d4ed8;
+        }
+      `;
+      document.head.appendChild(style);
+    }
+    // -------------------------------------------------------------
+
+    // Функция для отображения уведомления
+    function showConfirmModal(title, message, isError = false) {
+      const overlay = document.createElement('div');
+      overlay.className = 'confirm-modal-overlay';
+
+      const modal = document.createElement('div');
+      modal.className = 'confirm-modal';
+
+      const titleEl = document.createElement('div');
+      titleEl.className = 'confirm-modal__title';
+      titleEl.textContent = title;
+      if (isError) {
+        titleEl.style.color = '#b91c1c'; // Красный для ошибок
+      }
+
+      const messageEl = document.createElement('div');
+      messageEl.className = 'confirm-modal__message';
+      messageEl.textContent = message;
+
+      const actions = document.createElement('div');
+      actions.className = 'confirm-modal__actions';
+
+      const btnYes = document.createElement('button');
+      btnYes.className = 'confirm-modal__btn confirm-modal__btn--yes';
+      btnYes.textContent = 'ОК';
+      if (isError) {
+        btnYes.style.backgroundColor = '#b91c1c';
+        btnYes.style.borderColor = '#991b1b';
+      }
+
+      const closeModal = () => {
+        if (overlay.parentNode) {
+          document.body.removeChild(overlay);
+        }
+      };
+
+      btnYes.addEventListener('click', closeModal);
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) closeModal();
+      });
+
+      actions.appendChild(btnYes);
+      modal.appendChild(titleEl);
+      modal.appendChild(messageEl);
+      modal.appendChild(actions);
+      overlay.appendChild(modal);
+      document.body.appendChild(overlay);
+    }
+
     const tableScrollContainer = document.createElement('div');
     tableScrollContainer.classList.add('sql-modal-table-scroll');
     tableScrollContainer.style.maxHeight = '400px';
@@ -484,6 +611,8 @@ export function table(){
     table.appendChild(thead);
 
     const tbody = document.createElement('tbody');
+    const inputElements = [];
+
     result.columns_info.forEach((column, index) => {
       const row = document.createElement('tr');
       row.style.borderBottom = '1px solid black';
@@ -501,9 +630,23 @@ export function table(){
       nameCell.style.border = '1px solid black';
 
       const descCell = document.createElement('td');
-      descCell.textContent = column.description || '-';
       descCell.style.padding = '8px';
       descCell.style.border = '1px solid black';
+
+      if (column.name === 'ID') {
+        descCell.textContent = column.description || '-';
+      } else {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = column.description || '';
+        input.style.width = '100%';
+        input.style.boxSizing = 'border-box';
+        input.style.padding = '4px';
+        input.dataset.fieldName = column.name;
+        input.dataset.originalValue = column.description || '';
+        descCell.appendChild(input);
+        inputElements.push(input);
+      }
 
       const typeCell = document.createElement('td');
       typeCell.textContent = column.data_type || '-';
@@ -565,6 +708,66 @@ export function table(){
     buttonContainer.style.justifyContent = 'flex-end';
     buttonContainer.style.gap = '10px';
 
+    const editBtn = document.createElement('button');
+    editBtn.textContent = 'Редактировать';
+    editBtn.style.padding = '8px 20px';
+    editBtn.style.backgroundColor = '#007bff';
+    editBtn.style.color = 'white';
+    editBtn.style.border = 'none';
+    editBtn.style.borderRadius = '4px';
+    editBtn.style.cursor = 'pointer';
+    editBtn.style.fontSize = '14px';
+
+    editBtn.addEventListener('click', async () => {
+      const changedFields = inputElements.filter(input => {
+        return input.value !== input.dataset.originalValue;
+      });
+
+      if (changedFields.length === 0) {
+        showConfirmModal('Нет изменений', 'Вы не внесли никаких изменений.');
+        return;
+      }
+
+      editBtn.disabled = true;
+      editBtn.textContent = 'Сохранение...';
+
+      try {
+        const promises = changedFields.map(input => {
+          const fieldName = input.dataset.fieldName;
+          const newDescription = input.value;
+          return changeDescriptions(tableName, currentDbName, fieldName, newDescription);
+        });
+
+        await Promise.all(promises);
+
+        changedFields.forEach(input => {
+          input.dataset.originalValue = input.value;
+        });
+
+        result.columns_info.forEach(col => {
+          const changedInput = changedFields.find(inp => inp.dataset.fieldName === col.name);
+          if (changedInput) {
+            col.description = changedInput.value;
+          }
+        });
+
+        const mainTableHeaders = document.querySelectorAll('.mainTable thead th');
+        result.columns_info.forEach((col, index) => {
+          if (mainTableHeaders[index]) {
+            mainTableHeaders[index].textContent = col.description || col.name;
+          }
+        });
+
+        showConfirmModal('Успешно', 'Изменения успешно сохранены');
+      } catch (error) {
+        console.error('Ошибка при сохранении изменений:', error);
+        showConfirmModal('Ошибка', 'Произошла ошибка при сохранении изменений.', true);
+      } finally {
+        editBtn.disabled = false;
+        editBtn.textContent = 'Редактировать';
+      }
+    });
+
     const printBtn = document.createElement('button');
     printBtn.textContent = 'Печать';
     printBtn.style.padding = '8px 20px';
@@ -593,6 +796,7 @@ export function table(){
       modalSql.style.display = 'none';
     });
 
+    buttonContainer.appendChild(editBtn);
     buttonContainer.appendChild(printBtn);
     buttonContainer.appendChild(closeButton);
     modalData.appendChild(buttonContainer);
