@@ -2,70 +2,15 @@
 
 import { Loader } from './Loader.js';
 
-// ==================== Конфигурация API ====================
+// ==================== Конфигурация ====================
 
 const API_BASE_URL = 'http://185.192.247.60:8910';
-
-// ==================== localStorage-хелперы ====================
+const DEFAULT_SETTLEMENT_ID = 13917429;
 
 const LS_KEYS = {
     regions: 'pd_regions',
     idNp: 'pd_id_np'
 };
-
-function lsGet(key, def = '') {
-    try {
-        const v = localStorage.getItem(key);
-        return v === null ? def : v;
-    } catch {
-        return def;
-    }
-}
-
-function lsSet(key, value) {
-    try {
-        localStorage.setItem(key, value);
-    } catch { /* приватный режим — молча игнорируем */ }
-}
-
-// ==================== Чтение параметров URL ====================
-
-/**
- * Пример ссылки: /planning_development?regions=29&id_np=11428329
- *   regions — сохраняем для других страниц/переходов;
- *   id_np   — ID населённого пункта, для которого строим карточки.
- *
- * Приоритет источников ID:
- *   1) ?id_np=... из URL
- *   2) pd_id_np из localStorage (если пользователь уже открывал страницу)
- *   3) DEFAULT_SETTLEMENT_ID — прежнее значение по умолчанию (13917429)
- */
-const DEFAULT_SETTLEMENT_ID = 13917429;
-
-const urlParams     = new URLSearchParams(window.location.search);
-const regionsParam  = urlParams.get('regions');
-const idNpParam     = urlParams.get('id_np');
-
-if (regionsParam) lsSet(LS_KEYS.regions, regionsParam);
-if (idNpParam)    lsSet(LS_KEYS.idNp, idNpParam);
-
-const effectiveIdNp =
-    idNpParam ||
-    lsGet(LS_KEYS.idNp, '') ||
-    String(DEFAULT_SETTLEMENT_ID);
-
-const TARGET_SETTLEMENT_ID = effectiveIdNp;
-
-console.log(
-    '[pd] effective id_np =', TARGET_SETTLEMENT_ID,
-    '(from',
-        idNpParam ? 'URL' :
-        lsGet(LS_KEYS.idNp, '') ? 'localStorage' :
-        'DEFAULT',
-    ')'
-);
-
-// ==================== Справочники ====================
 
 const CATEGORY_ORDER = [
     'Мобильная связь', 'ШПД', 'Телевидение', 'Радиовещание',
@@ -73,14 +18,7 @@ const CATEGORY_ORDER = [
 ];
 
 /**
- * key — суффикс полей в ответе /communication_rating/settlements/{id}:
- *   rating_{key}                  — обеспеченность, %
- *   count_res_{key}               — количество
- *   communication_coverage_{key}  — площадь покрытия, км²
- *   count_abonents_{key}          — абонентская ёмкость
- *   traffic_{key}                 — пропускная способность, Мбит/с (может отсутствовать → «—»)
- *   count_operators_{key}         — количество операторов
- *
+ * key — суффикс полей в ответе /communication_rating/settlements/{id}.
  * keyFallback — альтернативный суффикс (например, "post" для "posts").
  * key === null — спутниковая связь: все значения = 0 (по требованию).
  */
@@ -101,46 +39,119 @@ const TECHNOLOGY_CARDS = [
     { category: 'Почтовая связь',    title: 'Почтовые отделения', key: 'posts', keyFallback: 'post' }
 ];
 
-const SCALE_COLORS = ['#0f8a0b', '#69f034', '#618CEA', '#5ff1ff', '#f57c00'];
+/**
+ * Алиасы ключей — на случай, если API использует другие обозначения
+ * для узлов связи и почтовых отделений.
+ */
+const KEY_ALIASES = {
+    comm_hubs: ['comm_hubs', 'commhubs', 'communication_hubs', 'communicationhubs', 'hubs'],
+    posts:     ['posts', 'post', 'post_offices', 'post_office', 'postal_offices', 'postal']
+};
+
+/**
+ * Алиасы метрики «количество» — API может называть счётчик по-разному.
+ * Порядок важен: сначала пробуем основной вариант count_res, затем остальные.
+ */
+const COUNT_METRIC_ALIASES = [
+    'count_res', 'count', 'objects', 'total', 'number', 'quantity', 'qty'
+];
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-// ==================== Загрузка населённого пункта ====================
+// Пороговые значения → цвет зоны (совпадают с CSS-переменными --pd-scale-*)
+const SCALE_STEPS = [
+    [20,       '#f57c00'], // var(--pd-scale-orange)
+    [40,       '#5ff1ff'], // var(--pd-scale-cyan)
+    [60,       '#618CEA'], // var(--pd-scale-blue)
+    [80,       '#69f034'], // var(--pd-scale-green-light)
+    [Infinity, '#0f8a0b']  // var(--pd-scale-green-dark)
+];
 
-async function fetchSettlementById(settlementId) {
-    const path = `/territories/settlements/${encodeURIComponent(settlementId)}`;
-    const url = `${API_BASE_URL}${path}`;
-    console.log(`[pd] GET ${url}`);
-    const response = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
-    if (!response.ok) throw new Error(`HTTP ${response.status} при запросе ${url}`);
-    const data = await response.json();
-    console.log('[pd] Ответ по населённому пункту:', data);
-    return data;
+// Предрасчёт геометрии SVG-стрелки (константна — меняются только заливка и текст)
+const ARROW_GEOMETRY = (() => {
+    const H = 44, h = 22, headW = 18, bodyW = 36;
+    const W = headW + bodyW;
+    const halfH = H / 2, halfBodyH = h / 2;
+    return {
+        W, H,
+        points: [
+            [0, halfH],
+            [headW, 0],
+            [headW, halfH - halfBodyH],
+            [W, halfH - halfBodyH],
+            [W, halfH + halfBodyH],
+            [headW, halfH + halfBodyH],
+            [headW, H]
+        ].map(([x, y]) => `${x},${y}`).join(' '),
+        textX: (headW + W) / 2,
+        textY: halfH
+    };
+})();
+
+// ==================== localStorage ====================
+
+function lsGet(key, def = '') {
+    try {
+        const v = localStorage.getItem(key);
+        return v === null ? def : v;
+    } catch {
+        return def;
+    }
 }
 
-// ==================== Загрузка рейтинга связи ====================
+function lsSet(key, value) {
+    try { localStorage.setItem(key, value); } catch { /* приватный режим */ }
+}
+
+// ==================== Параметры URL ====================
+
+const urlParams    = new URLSearchParams(window.location.search);
+const regionsParam = urlParams.get('regions');
+const idNpParam    = urlParams.get('id_np');
+
+if (regionsParam) lsSet(LS_KEYS.regions, regionsParam);
+if (idNpParam)    lsSet(LS_KEYS.idNp, idNpParam);
+
+const TARGET_SETTLEMENT_ID =
+    idNpParam ||
+    lsGet(LS_KEYS.idNp, '') ||
+    String(DEFAULT_SETTLEMENT_ID);
+
+console.log(
+    '[pd] effective id_np =', TARGET_SETTLEMENT_ID,
+    '(from',
+        idNpParam ? 'URL' :
+        lsGet(LS_KEYS.idNp, '') ? 'localStorage' :
+        'DEFAULT',
+    ')'
+);
+
+// ==================== API ====================
+
+async function fetchSettlementById(settlementId) {
+    const url = `${API_BASE_URL}/territories/settlements/${encodeURIComponent(settlementId)}`;
+    const response = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
+    if (!response.ok) throw new Error(`HTTP ${response.status} при запросе ${url}`);
+    return response.json();
+}
 
 /**
- * Соответствует operationId:
- *   get_settlements_communication_rating_communication_rating_settlements__settlement_id__get
- *
- * Точный путь в FastAPI может быть как с подчёркиванием (communication_rating),
- * так и с дефисом (communication-rating). Пробуем оба варианта — какой ответит 200,
- * тот и используется.
+ * Пробует несколько возможных путей (с подчёркиванием / дефисом, разный порядок).
+ * Возвращает первый успешный ответ.
  */
 async function fetchCommunicationRating(settlementId) {
+    const id = encodeURIComponent(settlementId);
     const candidates = [
-        `/communication_rating/settlements/${encodeURIComponent(settlementId)}`,
-        `/communication-rating/settlements/${encodeURIComponent(settlementId)}`,
-        `/settlements/${encodeURIComponent(settlementId)}/communication-rating`,
-        `/settlements/${encodeURIComponent(settlementId)}/communication_rating`
+        `/communication_rating/settlements/${id}`,
+        `/communication-rating/settlements/${id}`,
+        `/settlements/${id}/communication-rating`,
+        `/settlements/${id}/communication_rating`
     ];
 
     const errors = [];
     for (const path of candidates) {
         const url = `${API_BASE_URL}${path}`;
         try {
-            console.log(`[pd] GET ${url}`);
             const response = await fetch(url, {
                 method: 'GET',
                 headers: { 'Accept': 'application/json' }
@@ -149,10 +160,7 @@ async function fetchCommunicationRating(settlementId) {
                 errors.push(`${url} → HTTP ${response.status}`);
                 continue;
             }
-            const data = await response.json();
-            console.log('[pd] Успешный ответ по рейтингу связи. Ключи:', Object.keys(data || {}));
-            console.table(data);
-            return data;
+            return await response.json();
         } catch (e) {
             errors.push(`${url} → ${e.message}`);
         }
@@ -161,7 +169,7 @@ async function fetchCommunicationRating(settlementId) {
     throw new Error(
         'Не удалось получить рейтинг связи.\n' + errors.join('\n') +
         '\n\nВозможные причины:\n' +
-        ' • CORS — сервер не разрешает ваш origin (проверьте Console на "blocked by CORS");\n' +
+        ' • CORS — сервер не разрешает ваш origin;\n' +
         ' • mixed content — страница по https, а API по http;\n' +
         ' • неверный путь — сверьтесь с ' + API_BASE_URL + '/openapi.json'
     );
@@ -172,20 +180,21 @@ async function fetchCommunicationRating(settlementId) {
 function pickFirst(source, paths) {
     if (!source) return undefined;
     for (const path of paths) {
-        const parts = path.split('.');
         let cur = source;
-        let ok = true;
-        for (const part of parts) {
-            if (cur == null || typeof cur !== 'object' || !(part in cur)) { ok = false; break; }
+        for (const part of path.split('.')) {
+            if (cur == null || typeof cur !== 'object' || !(part in cur)) {
+                cur = undefined;
+                break;
+            }
             cur = cur[part];
         }
-        if (ok && cur !== undefined && cur !== null && cur !== '') return cur;
+        if (cur !== undefined && cur !== null && cur !== '') return cur;
     }
     return undefined;
 }
 
 function findSettlementNode(raw) {
-    if (!raw) return null;
+    if (!raw || typeof raw !== 'object') return null;
     if (Array.isArray(raw)) {
         for (const item of raw) {
             const found = findSettlementNode(item);
@@ -193,18 +202,14 @@ function findSettlementNode(raw) {
         }
         return null;
     }
-    if (typeof raw !== 'object') return null;
 
     const idValue = raw.id ?? raw.settlement_id;
-    const idMatches = idValue != null &&
-        String(idValue) === String(TARGET_SETTLEMENT_ID);
     const hasName = raw.name || raw.settlement_name || raw.title;
-    const looksLikeSettlement = hasName && (
+    if (idValue != null && String(idValue) === String(TARGET_SETTLEMENT_ID) && hasName) return raw;
+    if (hasName && (
         raw.population != null || raw.region_name != null ||
         raw.region != null || raw.fias_id != null
-    );
-    if (idMatches && hasName) return raw;
-    if (looksLikeSettlement) return raw;
+    )) return raw;
 
     for (const key of ['settlement', 'data', 'result', 'item', 'object', 'info', 'settlements']) {
         if (raw[key]) {
@@ -222,11 +227,9 @@ function findSettlementNode(raw) {
 }
 
 function normalizeSettlement(raw) {
-    let node = findSettlementNode(raw);
-    if (!node) {
-        node = Array.isArray(raw) && raw.length ? raw[0] : (raw || {});
-        console.warn('[pd] Не удалось однозначно выделить объект населённого пункта, используем верхний уровень ответа.', raw);
-    }
+    const node = findSettlementNode(raw) ||
+        (Array.isArray(raw) && raw.length ? raw[0] : (raw || {}));
+
     return {
         id: pickFirst(node, ['id', 'settlement_id']) ?? TARGET_SETTLEMENT_ID,
         name: pickFirst(node, ['name', 'settlement_name', 'title']),
@@ -240,10 +243,18 @@ function normalizeSettlement(raw) {
     };
 }
 
+// ==================== DOM-хелперы ====================
+
 function setText(id, value) {
     const el = document.getElementById(id);
     if (!el) return;
     el.textContent = (value === undefined || value === null || value === '') ? '—' : value;
+}
+
+function fmt4(v) {
+    if (v === undefined || v === null || v === '') return '—';
+    const n = Number(v);
+    return Number.isFinite(n) ? n.toFixed(4) : v;
 }
 
 function renderSettlementHeader(s) {
@@ -253,22 +264,11 @@ function renderSettlementHeader(s) {
 }
 
 function renderSettlementInfo(s) {
-    // Население — целое число, оставляем с разделителями разрядов
     setText('pd-info-population',
         s.population != null ? Number(s.population).toLocaleString('ru-RU') : '—');
-
-    // Площадь, широта, долгота — округляем до 4 знаков после запятой
-    const fmt4 = v => {
-        if (v === undefined || v === null || v === '') return '—';
-        const n = Number(v);
-        return Number.isFinite(n) ? n.toFixed(4) : v;
-    };
-
     setText('pd-info-area', fmt4(s.area));
     setText('pd-info-lat',  fmt4(s.lat));
     setText('pd-info-lon',  fmt4(s.lon));
-
-    // Код ФИАС — строка, не трогаем
     setText('pd-info-fias', s.fias_id);
 }
 
@@ -281,11 +281,10 @@ function clampPercent(value) {
 
 function getScaleColor(percent) {
     const p = clampPercent(percent);
-    if (p <= 20) return '#f57c00';
-    if (p <= 40) return '#5ff1ff';
-    if (p <= 60) return '#618CEA';
-    if (p <= 80) return '#69f034';
-    return '#0f8a0b';
+    for (const [limit, color] of SCALE_STEPS) {
+        if (p <= limit) return color;
+    }
+    return SCALE_STEPS[SCALE_STEPS.length - 1][1];
 }
 
 function getArrowTop(percent) {
@@ -293,8 +292,7 @@ function getArrowTop(percent) {
 }
 
 function toDisplayValue(value) {
-    if (value === undefined || value === null || value === '') return '—';
-    return value;
+    return (value === undefined || value === null || value === '') ? '—' : value;
 }
 
 function toNumberOrNull(value) {
@@ -302,82 +300,161 @@ function toNumberOrNull(value) {
     return Number.isFinite(n) ? n : null;
 }
 
+// ==================== Индексирование ответа API ====================
+
 /**
- * Ищет поле в ответе, допуская вложенность (data/result/…).
+ * Однократно обходит вложенный объект ответа и строит плоский индекс
+ * «поле → значение». Глубина увеличена до 5, добавлен обход массивов.
+ *
+ * Приоритет отдаётся «верхним» полям: если ключ уже встречался,
+ * он не перезаписывается значением с большей глубины.
  */
-function findFieldDeep(source, fieldName, maxDepth = 3) {
-    if (!source || typeof source !== 'object') return undefined;
-    if (Object.prototype.hasOwnProperty.call(source, fieldName)) {
-        const v = source[fieldName];
-        if (v !== undefined && v !== null) return v;
+function buildFieldIndex(source, out = {}, depth = 0, maxDepth = 5) {
+    if (!source || typeof source !== 'object' || depth > maxDepth) return out;
+
+    for (const [key, value] of Object.entries(source)) {
+        if (value === undefined || value === null) continue;
+        if (!(key in out)) out[key] = value;
+
+        if (typeof value === 'object') {
+            if (Array.isArray(value)) {
+                for (const item of value) {
+                    if (item && typeof item === 'object') {
+                        buildFieldIndex(item, out, depth + 1, maxDepth);
+                    }
+                }
+            } else {
+                buildFieldIndex(value, out, depth + 1, maxDepth);
+            }
+        }
     }
-    if (maxDepth <= 0) return undefined;
-    for (const v of Object.values(source)) {
-        if (v && typeof v === 'object' && !Array.isArray(v)) {
-            const found = findFieldDeep(v, fieldName, maxDepth - 1);
-            if (found !== undefined) return found;
+    return out;
+}
+
+function isPrimitive(v) {
+    return v !== undefined && (v === null || typeof v !== 'object');
+}
+
+/**
+ * Ищет метрику для карточки несколькими способами (в порядке приоритета):
+ *  1) плоский ключ  metric_key  — count_res_comm_hubs
+ *  2) обратный      key_metric  — comm_hubs_count_res
+ *  3) вложенный     index[key][metric] — { comm_hubs: { count_res: 5 } }
+ *  4) вложенный     index[metric][key] — { count_res: { comm_hubs: 5 } }
+ *
+ * Возвращает только скалярные значения, чтобы не подставить объект
+ * вместо числа (например, если index['rating'] — это объект).
+ */
+function pickMetric(index, metric, keys) {
+    for (const k of keys) {
+        // 1) metric_key
+        const flat = index[`${metric}_${k}`];
+        if (isPrimitive(flat)) return flat;
+
+        // 2) key_metric
+        const reverse = index[`${k}_${metric}`];
+        if (isPrimitive(reverse)) return reverse;
+
+        // 3) index[key][metric]
+        const nodeByKey = index[k];
+        if (nodeByKey && typeof nodeByKey === 'object' && !Array.isArray(nodeByKey)) {
+            const v = nodeByKey[metric];
+            if (isPrimitive(v)) return v;
+        }
+
+        // 4) index[metric][key]
+        const nodeByMetric = index[metric];
+        if (nodeByMetric && typeof nodeByMetric === 'object' && !Array.isArray(nodeByMetric)) {
+            const v = nodeByMetric[k];
+            if (isPrimitive(v)) return v;
         }
     }
     return undefined;
 }
 
-// ==================== Построение данных карточек по ответу API ====================
+/**
+ * Количество ищется с учётом алиасов метрики (count_res / count / objects / …).
+ * Это спасает, если API называет счётчик иначе для отдельных видов связи.
+ */
+function pickQuantity(index, keys) {
+    for (const metric of COUNT_METRIC_ALIASES) {
+        const v = pickMetric(index, metric, keys);
+        if (v !== undefined) return v;
+    }
+    return undefined;
+}
 
-function buildCardData(rawRating, cardDef) {
+function getKeysFor(cardDef) {
+    const base = [cardDef.key, cardDef.keyFallback].filter(Boolean);
+    const aliases = cardDef.key && KEY_ALIASES[cardDef.key] ? KEY_ALIASES[cardDef.key] : [];
+    return [...new Set([...base, ...aliases])];
+}
+
+// ==================== Карточки: данные ====================
+
+function buildCardData(index, cardDef) {
     // Спутниковая связь — все значения = 0 (по требованию)
     if (!cardDef.key) {
         return {
             category: cardDef.category,
             title: cardDef.title,
             percent: 0,
-            qty: 0,
-            area: 0,
-            capacity: 0,
-            traffic: 0,
-            operators: 0
+            qty: 0, area: 0, capacity: 0, traffic: 0, operators: 0
         };
     }
 
-    const keys = [cardDef.key, cardDef.keyFallback].filter(Boolean);
+    const keys = getKeysFor(cardDef);
+    const pick = metric => pickMetric(index, metric, keys);
 
-    // Ищем metric_{key} или metric_{keyFallback} (например, rating_posts или rating_post)
-    const pick = metric => {
-        for (const k of keys) {
-            const v = findFieldDeep(rawRating, `${metric}_${k}`);
-            if (v !== undefined) return v;
-        }
-        return undefined;
-    };
-
-    const percent = clampPercent(toNumberOrNull(pick('rating')) ?? 0);
-
-    const data = {
+    return {
         category: cardDef.category,
         title: cardDef.title,
-        percent,
-        qty:       toDisplayValue(pick('count_res')),
+        percent:   clampPercent(toNumberOrNull(pick('rating')) ?? 0),
+        qty:       toDisplayValue(pickQuantity(index, keys)),
         area:      toDisplayValue(pick('communication_coverage_percent')),
         capacity:  toDisplayValue(pick('population_percent')),
         traffic:   toDisplayValue(pick('traffic_percent')),
         operators: toDisplayValue(pick('operators_percent'))
     };
-
-    // Диагностика: если ни одного значения не нашлось — пишем в консоль реальные ключи ответа
-    const empty =
-        data.qty === '—' && data.area === '—' && data.capacity === '—' &&
-        data.traffic === '—' && data.operators === '—';
-    if (empty) {
-        console.warn(
-            `[pd] Для "${cardDef.title}" (ключи: ${keys.join('/')}) не найдено ни одного поля. ` +
-            `Реальные ключи ответа: ${Object.keys(rawRating || {}).join(', ') || '—'}`
-        );
-    }
-
-    return data;
 }
 
 function buildAllCardData(rawRating) {
-    return TECHNOLOGY_CARDS.map(def => buildCardData(rawRating, def));
+    const index = rawRating ? buildFieldIndex(rawRating) : {};
+    const cards = TECHNOLOGY_CARDS.map(def => buildCardData(index, def));
+
+    // Одно aggregate-предупреждение вместо отдельного на каждую пустую карточку
+    if (Object.keys(index).length > 0) {
+        const emptyTitles = cards
+            .filter(c =>
+                c.qty === '—' && c.area === '—' && c.capacity === '—' &&
+                c.traffic === '—' && c.operators === '—'
+            )
+            .map(c => c.title);
+
+        if (emptyTitles.length) {
+            console.warn(
+                `[pd] Нет данных для карточек: ${emptyTitles.join(', ')}. ` +
+                `Доступные ключи: ${Object.keys(index).slice(0, 40).join(', ')}…`
+            );
+
+            // Диагностика для проблемных категорий: какие ключи вообще есть
+            for (const [cardKey, aliases] of Object.entries(KEY_ALIASES)) {
+                const related = Object.keys(index).filter(k => {
+                    if (aliases.some(a => k.toLowerCase().includes(a.toLowerCase()))) return true;
+                    if (cardKey === 'comm_hubs' && /hub/i.test(k)) return true;
+                    return false;
+                });
+                if (related.length) {
+                    console.log(`[pd] Ключи, связанные с "${cardKey}":`, related);
+                    for (const key of related) {
+                        console.log(`  index['${key}'] =`, index[key]);
+                    }
+                }
+            }
+        }
+    }
+
+    return cards;
 }
 
 function groupCardsByCategory(cards) {
@@ -396,97 +473,50 @@ function averagePercent(cards) {
     return Math.round(sum / cards.length);
 }
 
-// ==================== Шкалы по видам связи ====================
+// ==================== SVG-помощники ====================
 
-function createTypeGaugeHeader(category, percent) {
-    const p = clampPercent(percent);
-    const deficit = 100 - p;
-
-    const header = document.createElement('div');
-    header.className = 'pd-column-header';
-
-    const title = document.createElement('b');
-    title.textContent = category;
-    header.appendChild(title);
-
-    const track = document.createElement('div');
-    track.className = 'pd-gauge-track';
-
-    const marker = document.createElement('i');
-    marker.className = 'pd-gauge-marker';
-    marker.style.left = `${p}%`;
-    track.appendChild(marker);
-    header.appendChild(track);
-
-    const legend = document.createElement('div');
-    legend.className = 'pd-type-legend';
-    legend.innerHTML =
-        `<span class="pd-positive">Обеспеченность <b>${p}%</b></span>` +
-        `<span class="pd-negative">Дефицит <b>${deficit}%</b></span>`;
-    header.appendChild(legend);
-
-    return header;
+function svgEl(tag, attrs) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    return el;
 }
 
-// ==================== Карточки технологий ====================
-
 /**
- * Однонаправленная блочная стрелка (фигура в стиле Paint), указывающая влево
- * на вертикальную диаграмму:
- *   - замкнутый контур толщиной 1 px;
- *   - заливка = цвет зоны диаграммы, на которую указывает остриё;
- *   - значение выводится внутри тела стрелки чёрным жирным шрифтом;
- *   - высота (H и h) увеличена в 2 раза по сравнению с первой версией;
- *   - ширина подобрана так, чтобы фигура не выходила за отведённые
- *     66 px справа от диаграммы (W = 54, старт в 6 px от её правого края).
+ * Блочная стрелка, указывающая влево на вертикальную диаграмму.
+ * Геометрия предрасчитана в ARROW_GEOMETRY; заливка = цвет зоны,
+ * на которую указывает остриё; значение выводится внутри тела.
  */
 function createArrowSvg(percent) {
     const p = clampPercent(percent);
-    const fill = getScaleColor(p);
+    const { W, H, points, textX, textY } = ARROW_GEOMETRY;
 
-    // Геометрия фигуры (px) — высота удвоена
-    const H     = 44;                 // высота головы
-    const h     = 22;                 // высота тела
-    const headW = 18;                 // ширина головы
-    const bodyW = 36;                 // длина тела
-    const W     = headW + bodyW;      // общая ширина = 54
+    const svg = svgEl('svg', {
+        class: 'pd-mini-arrow',
+        width: W,
+        height: H,
+        viewBox: `0 0 ${W} ${H}`,
+        role: 'img',
+        'aria-label': `${p}%`
+    });
 
-    // Замкнутый контур — одно остриё слева, «хвост» прямоугольный справа
-    const pts = [
-        [0,         H / 2],            // левое остриё
-        [headW,     0],                // верх головы
-        [headW,     (H - h) / 2],      // верх тела (слева)
-        [W,         (H - h) / 2],      // верх тела (справа)
-        [W,         (H + h) / 2],      // низ тела (справа)
-        [headW,     (H + h) / 2],      // низ тела (слева)
-        [headW,     H]                 // низ головы
-    ];
+    svg.appendChild(svgEl('polygon', {
+        points,
+        fill: getScaleColor(p),
+        stroke: '#2c3e50',
+        'stroke-width': 1,
+        'stroke-linejoin': 'round'
+    }));
 
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('class', 'pd-mini-arrow');
-    svg.setAttribute('width', String(W));
-    svg.setAttribute('height', String(H));
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', `${p}%`);
-
-    const polygon = document.createElementNS(SVG_NS, 'polygon');
-    polygon.setAttribute('points', pts.map(([x, y]) => `${x},${y}`).join(' '));
-    polygon.setAttribute('fill', fill);            // цвет зоны, на которую указывает
-    polygon.setAttribute('stroke', '#2c3e50');     // внешний контур
-    polygon.setAttribute('stroke-width', '1');     // 1 px
-    polygon.setAttribute('stroke-linejoin', 'round');
-    svg.appendChild(polygon);
-
-    const text = document.createElementNS(SVG_NS, 'text');
-    text.setAttribute('x', String((headW + W) / 2));
-    text.setAttribute('y', String(H / 2));
-    text.setAttribute('text-anchor', 'middle');
-    text.setAttribute('dominant-baseline', 'central');
-    text.setAttribute('font-family', 'Arial, Helvetica, sans-serif');
-    text.setAttribute('font-size', '16');
-    text.setAttribute('font-weight', 'bold');
-    text.setAttribute('fill', '#000000');          // чёрный
+    const text = svgEl('text', {
+        x: textX,
+        y: textY,
+        'text-anchor': 'middle',
+        'dominant-baseline': 'central',
+        'font-family': 'Arial, Helvetica, sans-serif',
+        'font-size': 16,
+        'font-weight': 'bold',
+        fill: '#000000'
+    });
     text.textContent = `${p}%`;
     svg.appendChild(text);
 
@@ -502,14 +532,12 @@ function createChart(percent) {
     const chart = document.createElement('div');
     chart.className = 'pd-mini-chart';
 
-    const zones = document.createDocumentFragment();
-    for (const color of SCALE_COLORS) {
+    // Цвета зон заданы в CSS (.pd-mini-chart__zone:nth-child(n))
+    for (let i = 0; i < SCALE_STEPS.length; i++) {
         const zone = document.createElement('div');
         zone.className = 'pd-mini-chart__zone';
-        zone.style.background = color;
-        zones.appendChild(zone);
+        chart.appendChild(zone);
     }
-    chart.appendChild(zones);
 
     const arrowGroup = document.createElement('div');
     arrowGroup.className = 'pd-arrow-group';
@@ -521,13 +549,15 @@ function createChart(percent) {
     return wrapper;
 }
 
+// ==================== Таблица карточки ====================
+
 function createTable(data) {
     const rows = [
-        ['Количество',       data.qty],
-        ['Терр. дост., %',     data.area],
-        ['Аб. емкость, %', data.capacity],
-        ['Проп. сп., %',  data.traffic],
-        ['Конкурентность, %',   data.operators]
+        ['Количество',        data.qty],
+        ['Терр. дост., %',    data.area],
+        ['Аб. емкость, %',    data.capacity],
+        ['Проп. сп., %',      data.traffic],
+        ['Конкурентность, %', data.operators]
     ];
 
     const table = document.createElement('table');
@@ -535,7 +565,7 @@ function createTable(data) {
 
     const fragment = document.createDocumentFragment();
     for (const [label, value] of rows) {
-        // Наименование — верхняя строка пары
+        // Наименование
         const trLabel = document.createElement('tr');
         trLabel.className = 'pd-card-table__label-row';
         const tdLabel = document.createElement('td');
@@ -543,7 +573,7 @@ function createTable(data) {
         tdLabel.textContent = label;
         trLabel.appendChild(tdLabel);
 
-        // Значение — нижняя строка пары
+        // Значение
         const trValue = document.createElement('tr');
         trValue.className = 'pd-card-table__value-row';
         const tdValue = document.createElement('td');
@@ -575,10 +605,43 @@ function createCard(data) {
     return card;
 }
 
-// ==================== Общая шкала обеспеченности ====================
+// ==================== Шкала категории ====================
+
+function createTypeGaugeHeader(category, percent) {
+    const p = clampPercent(percent);
+    const deficit = 100 - p;
+
+    const header = document.createElement('div');
+    header.className = 'pd-column-header';
+
+    const title = document.createElement('b');
+    title.textContent = category;
+    header.appendChild(title);
+
+    const track = document.createElement('div');
+    track.className = 'pd-gauge-track';
+
+    const marker = document.createElement('i');
+    marker.className = 'pd-gauge-marker';
+    marker.style.left = `${p}%`;
+    track.appendChild(marker);
+    header.appendChild(track);
+
+    const legend = document.createElement('div');
+    legend.className = 'pd-type-legend';
+    legend.innerHTML =
+        `<span class="pd-positive">Обеспеченность <b>${p}%</b></span>` +
+        `<span class="pd-negative">Дефицит <b>${deficit}%</b></span>`;
+    header.appendChild(legend);
+
+    return header;
+}
+
+// ==================== Общая шкала ====================
 
 function updateOverallGauge(percent) {
     const p = clampPercent(percent);
+
     const marker = document.querySelector('.pd-overall .pd-gauge-marker-top');
     if (marker) marker.style.left = `${p}%`;
 
@@ -597,11 +660,9 @@ function renderUnifiedGrid(rawRating) {
     const allCards = buildAllCardData(rawRating);
     const groups = groupCardsByCategory(allCards);
 
-    // Ряд заголовков (шкалы по видам связи)
     const headersRow = document.createElement('div');
     headersRow.className = 'pd-headers-row';
 
-    // Ряд колонок с карточками — по умолчанию скрыт
     const cardsRow = document.createElement('div');
     cardsRow.className = 'pd-cards-row';
     cardsRow.hidden = true;
@@ -615,17 +676,15 @@ function renderUnifiedGrid(rawRating) {
         const avg = averagePercent(cards);
         categoryAverages.push(avg);
 
-        // Заголовок колонки (шкала категории) — идёт в ряд заголовков
         headersRow.appendChild(createTypeGaugeHeader(category, avg));
 
-        // Колонка с карточками — идёт в ряд карточек
         const column = document.createElement('div');
         column.className = 'pd-category-column__cards';
         for (const item of cards) column.appendChild(createCard(item));
         cardsRow.appendChild(column);
     }
 
-    // Общая плашка-переключатель под заголовками
+    // Плашка-переключатель
     const expandBar = document.createElement('div');
     expandBar.className = 'pd-expand-bar';
 
@@ -635,28 +694,29 @@ function renderUnifiedGrid(rawRating) {
     toggleButton.setAttribute('aria-expanded', 'false');
     toggleButton.setAttribute('aria-label', 'Показать подробную информацию');
 
+    // Стрелка — тот же символ ▷, что и в pd-link-title (без заливки)
     const arrow = document.createElement('span');
     arrow.className = 'pd-expand-bar__arrow';
-    arrow.textContent = '▼';
+    arrow.textContent = '▶';
     toggleButton.appendChild(arrow);
 
     toggleButton.addEventListener('click', () => {
-        const expanded = toggleButton.getAttribute('aria-expanded') === 'true';
-        const next = !expanded;
+        const next = toggleButton.getAttribute('aria-expanded') !== 'true';
 
         toggleButton.setAttribute('aria-expanded', String(next));
         toggleButton.setAttribute(
             'aria-label',
             next ? 'Скрыть подробную информацию' : 'Показать подробную информацию'
         );
-        cardsRow.hidden = !next;              // открыть / закрыть карточки
-        arrow.textContent = next ? '▲' : '▼'; // стрелка вверх / вниз
+
+        // Поворот стрелки управляется CSS через .is-open
+        toggleButton.classList.toggle('is-open', next);
+        cardsRow.hidden = !next;
     });
 
     expandBar.appendChild(toggleButton);
 
-    // Порядок: заголовки → плашка → карточки.
-    // Плашка всегда остаётся под заголовками, даже когда карточки скрыты.
+    // Порядок: заголовки → плашка → карточки
     container.replaceChildren(headersRow, expandBar, cardsRow);
 
     // Общая обеспеченность — среднее по категориям
@@ -670,12 +730,9 @@ function renderUnifiedGrid(rawRating) {
 
 function showErrorBanner(message) {
     const host = document.querySelector('.pd-layout');
-    if (!host) {
-        alert(message);
-        return;
-    }
-    const existing = host.querySelector('.pd-error-banner');
-    if (existing) existing.remove();
+    if (!host) { alert(message); return; }
+
+    host.querySelector('.pd-error-banner')?.remove();
 
     const box = document.createElement('div');
     box.className = 'pd-error-banner';
@@ -697,10 +754,11 @@ function initExpandButtons() {
         const panel = document.getElementById(button.getAttribute('aria-controls'));
         if (!panel) return;
 
-        const expanded = button.getAttribute('aria-expanded') === 'true';
-        button.setAttribute('aria-expanded', String(!expanded));
-        panel.hidden = expanded;
-        button.classList.toggle('is-open', !expanded);
+        const next = button.getAttribute('aria-expanded') !== 'true';
+
+        button.setAttribute('aria-expanded', String(next));
+        panel.hidden = !next;
+        button.classList.toggle('is-open', next);
     });
 }
 
@@ -711,8 +769,6 @@ async function initPage() {
     loader.show('Загрузка данных...');
 
     try {
-        // Защита от пустой строки в явном ?id_np=
-        // (в норме TARGET_SETTLEMENT_ID всегда непустой — DEFAULT_SETTLEMENT_ID как последний фолбэк)
         if (!TARGET_SETTLEMENT_ID) {
             console.error('[pd] Не задан ID населённого пункта (id_np).');
             setText('pd-header-name', 'Населённый пункт не выбран');
@@ -761,7 +817,7 @@ async function initPage() {
         } else {
             console.error('[pd] Ошибка загрузки рейтинга связи:', ratingRes.reason);
             renderUnifiedGrid(null);
-            showErrorBanner(String(ratingRes.reason && ratingRes.reason.message || ratingRes.reason));
+            showErrorBanner(String(ratingRes.reason?.message || ratingRes.reason));
         }
     } finally {
         loader.close();
