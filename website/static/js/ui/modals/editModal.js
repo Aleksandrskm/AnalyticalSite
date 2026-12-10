@@ -7,7 +7,7 @@ import {
     RANKING_COLUMN_LABELS,
     TABLE_SETTLEMENTS,
     TABLE_RANKING,
-    EDIT_DB_NAME
+    EDIT_DB_NAME, DETAIL_URL_BASE, DETAIL_URL_BASE_ANALITIC
 } from '../../core/constants.js';
 import { getValueByDbColumn, loadTableStructures } from '../../services/settlementsService.js';
 import { buildRatingGroups } from '../../core/ratingGroups.js';
@@ -321,10 +321,8 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
     detailBtn.addEventListener('click', () => {
         const id = settlementId !== undefined && settlementId !== null ? settlementId : null;
         if (!id) return;
-        window.open(`http://185.192.247.60:9105/ns/${encodeURIComponent(id)}`, '_blank');
+        window.open(`${DETAIL_URL_BASE}${encodeURIComponent(id)}`, '_blank');
     });
-
-
 
     const editBtn = document.createElement('button');
     editBtn.textContent = 'Сохранить изменения';
@@ -350,7 +348,7 @@ export async function openEditModal(settlementId, type, tableMode = 'auto') {
     planningBtn.addEventListener('click', () => {
         const id = settlementId !== undefined && settlementId !== null ? settlementId : null;
         if (!id) return;
-        window.open(`http://185.192.247.60:8955/planning_development?regions=29&id_np=${encodeURIComponent(id)}`, '_blank');
+        window.open(`${DETAIL_URL_BASE_ANALITIC}/planning_development?regions=29&id_np=${encodeURIComponent(id)}`, '_blank');
     });
 
     buttonsBar.appendChild(detailBtn);

@@ -1,7 +1,7 @@
 // функция изменения строки в API
 import {Loader} from "./Loader.js";
 
-let URL = `185.192.247.60:8910`;
+let URL = `185.192.247.60:8920`;
 const testURL = `127.0.0.1:8000`;
 //URL = testURL
 let loader;
