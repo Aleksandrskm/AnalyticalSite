@@ -4,8 +4,8 @@ export const TABLE_SETTLEMENTS = 'A_NAS_P';
 export const TABLE_RANKING = 'A_NAS_P_RANKING ';
 export const EDIT_DB_NAME = 'IO';
 
-export const DETAIL_URL_BASE = 'http://185.192.247.60:9105/ns/';
-
+export const DETAIL_URL_BASE = 'http://185.192.247.60:9106/ns/';
+export const DETAIL_URL_BASE_ANALITIC = 'http://185.192.247.60:8960';
 export const allowedResKinds = [
     7,128,56,31,68,30,65,99,72,15,106,114,85,4,18,10,
     82,86,83,94,115,104,22,8,75,1,46,91,45,11,37,129,

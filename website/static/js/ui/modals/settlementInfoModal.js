@@ -1,7 +1,7 @@
 'use strict';
 import { state } from '../../core/state.js';
 import { addToCompare, removeFromCompare, isInCompare, lsGetCompareItems } from '../../core/compareStore.js';
-import { DETAIL_URL_BASE } from '../../core/constants.js';
+import {DETAIL_URL_BASE, DETAIL_URL_BASE_ANALITIC} from '../../core/constants.js';
 import { loadTableStructures } from '../../services/settlementsService.js';
 import { buildRatingGroups } from '../../core/ratingGroups.js';
 import { updateCompareButtonCounter } from '../compareCounter.js';
@@ -129,7 +129,7 @@ export async function openSettlementInfoModal(item) {
     planningBtn.style.cssText = 'background:#60a7f5;color:#fff;border:1.5px solid #0044cc';
     planningBtn.addEventListener('click', () => {
         const id = item.id ?? null; if (!id) return;
-        window.open(`http://185.192.247.60:8955/planning_development?regions=29&id_np=${encodeURIComponent(id)}`, '_blank');
+        window.open(`${DETAIL_URL_BASE_ANALITIC}/planning_development?id_np=${encodeURIComponent(id)}`, '_blank');
     });
 
     const cb = document.createElement('button');
