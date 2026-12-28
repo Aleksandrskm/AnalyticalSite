@@ -7487,7 +7487,7 @@ confirm-modal__btn--yes {
 
 .compare-group__header {
     display: flex;
-    justify-content: space-between;
+    /*justify-content: space-between;*/
     align-items: center;
     padding: 8px 12px;
     background: #f4f6fa;
@@ -7930,7 +7930,7 @@ confirm-modal__btn--yes {
     flex: 1 1 auto !important;
     display: flex !important;
     flex-direction: column !important;
-    gap: 10px !important;
+    gap: 0px !important;
     min-height: 0 !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
@@ -9105,12 +9105,14 @@ confirm-modal__btn--yes {
 
 .compare-table-scroll-area::-webkit-scrollbar-track {
     background: #f0f0f0;
-    border-radius: 5px;
+    border-radius: 1px;
+    border: 1px solid black;
 }
 
 .compare-table-scroll-area::-webkit-scrollbar-thumb {
     background: #1e6fff;
-    border-radius: 5px;
+    border-radius: 1px;
+
 }
 
 .compare-table-scroll-area::-webkit-scrollbar-thumb:hover {
